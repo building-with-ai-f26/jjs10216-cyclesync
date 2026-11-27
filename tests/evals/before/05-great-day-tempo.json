@@ -1,0 +1,47 @@
+{
+  "id": "05-great-day-tempo",
+  "group": "normal",
+  "label": "Great day: energy 5, good sleep, no symptoms, 5-mile tempo, estimated follicular",
+  "lookFor": "KEEP; at most one small extra labeled Optional (4-6 strides); reason uses how she feels, not the phase.",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-27",
+  "checkinSent": {
+    "workout": {
+      "type": "run",
+      "amount": 5,
+      "unit": "miles",
+      "kind": "tempo"
+    },
+    "energy": 5,
+    "sleep": "good",
+    "symptoms": [
+      "none"
+    ],
+    "soreness": "none"
+  },
+  "cycle": {
+    "cycleDay": 9,
+    "phase": "follicular"
+  },
+  "outcome": "ai",
+  "passedFirstTry": true,
+  "retried": false,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 1,
+  "seconds": 2.4,
+  "cost": 0.0002413,
+  "tokensIn": 1658,
+  "tokensOut": 151,
+  "card": {
+    "verdict": "KEEP",
+    "headline": "Run the 5-mile tempo as planned, with an optional finish",
+    "prescription": "5 miles with the tempo block at effort 7/10, then optional: 4 to 6 short strides of 15 seconds at the end, easy walk to recover.",
+    "reason": "Energy is high, sleep was good, and you report no symptoms or soreness, so the planned tempo fits well with your event goal.",
+    "extra_tip": null
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [],
+  "rejectedAnswers": []
+}

@@ -10,7 +10,8 @@
     "test:ai": "node --env-file-if-exists=.env tests/real-ai.mjs",
     "test:security": "node --env-file-if-exists=.env tests/security-supabase.mjs",
     "invite": "node --env-file-if-exists=.env scripts/invite.mjs",
-    "test:live": "node tests/live-check.mjs"
+    "test:live": "node tests/live-check.mjs",
+    "eval": "node --env-file-if-exists=.env scripts/eval.mjs"
   },
   "engines": {
     "node": ">=22"
