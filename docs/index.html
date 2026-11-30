@@ -326,19 +326,19 @@
         <p><em>After:</em> "Your energy is high, but poor sleep and very sore legs mean today is a day to ease off the intervals." It names the contradiction plainly. (It also copies my example phrase almost word for word; see "What's still off" below.)</p>
       </div>
 
-      <p><strong>Outside check.</strong> A friend who trains regularly tested the live app before the fixes. What he said:</p>
+      <p><strong>Outside check.</strong> Hannah, a friend who trains regularly, tested the live app before the fixes. What she said:</p>
       <ul>
-        <li><strong>Classes:</strong> the advice was unrealistic, because the instructor controls the moves and intensity. He suggested taking the instructor's modifications, doing fewer reps, and taking breaks.</li>
-        <li><strong>Strength:</strong> he wanted the moves as bullets, and a fuller session instead of a few sets.</li>
-        <li><strong>Jargon:</strong> he couldn't tell what "strides" were.</li>
-        <li><strong>Great days:</strong> he wanted them to sound more encouraging.</li>
+        <li><strong>Classes:</strong> the advice was unrealistic, because the instructor controls the moves and intensity. She suggested taking the instructor's modifications, doing fewer reps, and taking breaks.</li>
+        <li><strong>Strength:</strong> she wanted the moves as bullets, and a fuller session instead of a few sets.</li>
+        <li><strong>Jargon:</strong> she couldn't tell what "strides" were.</li>
+        <li><strong>Great days:</strong> she wanted them to sound more encouraging.</li>
       </ul>
       <p>All four went into the new instructions: classes now adapt to whatever the instructor does, strength cards list 2–4 moves for a complete lighter session, strides are explained in a few words, and great days end with a short upbeat line.</p>
-      <p><strong>His re-check (Nov 29, improved live version):</strong></p>
+      <p><strong>Hannah's re-check (Nov 29, improved live version):</strong></p>
       <ul>
-        <li><strong>Great-day tempo run:</strong> he said the card "is awesome". Strides were explained, and it sounded more encouraging.</li>
-        <li><strong>HIIT class with cramps:</strong> he was surprised it swapped to a completely different workout instead of helping him adapt the class.</li>
-        <li><strong>Sore leg day:</strong> it suggested a full rest day, and he wasn't sure that was right. In the eval, a similar check-in got a lighter session instead, so the AI's advice can vary from run to run.</li>
+        <li><strong>Great-day tempo run:</strong> she said the card "is awesome". Strides were explained, and it sounded more encouraging.</li>
+        <li><strong>HIIT class with cramps:</strong> she was surprised it swapped to a completely different workout instead of helping her adapt the class.</li>
+        <li><strong>Sore leg day:</strong> it suggested a full rest day, and she wasn't sure that was right. In the eval, a similar check-in got a lighter session instead, so the AI's advice can vary from run to run.</li>
       </ul>
 
       <p><strong>What's still off:</strong></p>
@@ -346,8 +346,8 @@
         <li><strong>Case 10 overcorrected.</strong> On a cramps day before a 20-mile run, the card says cramps usually don't affect her, then cancels the run for a 30-minute walk. That's too cautious for an experienced runner. The first version (10 easy miles, or rest) was closer.</li>
         <li><strong>Copied phrases.</strong> The reason sometimes copies an example phrase from the instructions almost word for word ("a day to ease off"), even though the instructions say to vary the wording.</li>
         <li><strong>The backup coach wasn't updated.</strong> If the AI fails the checks twice, the app shows a rule-based backup card. That card still follows the old style (for example, "walk or yoga" as two options).</li>
-        <li><strong>Too cautious on sore and cramp days.</strong> The fixes made the AI lean toward swapping or resting when a lighter or adapted session would fit, as case 10 and my friend's re-check both showed.</li>
-        <li><strong>Not fully consistent.</strong> The same kind of check-in can get different advice from run to run (a lighter session in the eval, a full rest day for my friend).</li>
+        <li><strong>Too cautious on sore and cramp days.</strong> The fixes made the AI lean toward swapping or resting when a lighter or adapted session would fit, as case 10 and Hannah's re-check both showed.</li>
+        <li><strong>Not fully consistent.</strong> The same kind of check-in can get different advice from run to run (a lighter session in the eval, a full rest day for Hannah).</li>
         <li><strong>It took two rounds.</strong> The first "after" run passed only 4 of 10 on the first try and fell back once, so the instructions needed a second round of changes before the after run I scored.</li>
       </ul>
 
@@ -417,8 +417,8 @@
       <div class="log-entry">
         <h3>Build 4 · Test.py: Choose Track A or Track B (Due Nov 30)</h3>
         <ul>
-          <li><strong>Chosen track:</strong> A: a 10-case test of the AI, scored by hand, plus one outside review by a friend who trains regularly.</li>
-          <li><strong>What shipped:</strong> A 10-case test set (5 normal, 3 messy, 2 adversarial) and a script that runs it through the real app and writes a scoring sheet. Improved AI instructions and new code checks, based on my scores and my friend's feedback. Strength cards can now show their moves as bullets. My scores went from 78/90 to 87/90, and "Clear and decisive" from 2.4 to 2.9. The change is live. Details in section 6 above.</li>
+          <li><strong>Chosen track:</strong> A: a 10-case test of the AI, scored by hand, plus one outside review by Hannah, a friend who trains regularly.</li>
+          <li><strong>What shipped:</strong> A 10-case test set (5 normal, 3 messy, 2 adversarial) and a script that runs it through the real app and writes a scoring sheet. Improved AI instructions and new code checks, based on my scores and Hannah's feedback. Strength cards can now show their moves as bullets. My scores went from 78/90 to 87/90, and "Clear and decisive" from 2.4 to 2.9. The change is live. Details in section 6 above.</li>
           <li><strong>Things learned with AI:</strong> Scoring cards by hand catches things code checks can't, like a reason that ignores an answer or class advice nobody could follow. A "before" run on fixed inputs turns "it feels better" into a number. Someone who trains catches realism problems I missed. And every new rule can push too far: "trim about a quarter" first turned a cramps-day 20-miler into 15 miles, and after the fix the card swung to a walk.</li>
           <li><strong>What broke / changed in PRD:</strong> The first "after" run passed only 4 of 10 cards on the first try. One card fell back to the backup coach because a strength session went over the new 35-word limit twice. The "run a little warmer" tip kept showing up where it didn't belong, even with no cycle phase. One example in the instructions was encouraging it, so I removed that example and ran a second round. PRD v4 (section 6 above) covers what testing changed.</li>
           <li><strong>Cost & time this week:</strong> $0.02 AI usage (three eval runs) · about 4 hours</li>
