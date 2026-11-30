@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mockRecommendation } from '../lib/mock-ai.js';
 import { checkOutput, parseOutput } from '../lib/checks.js';
-import { SYSTEM_PROMPT, buildUserMessage, describeWorkout } from '../lib/prompt.js';
+import { SYSTEM_PROMPT, buildUserMessage, describeWorkout, periodHeadsUpAllowed } from '../lib/prompt.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -18,7 +18,7 @@ const ctx = (over = {}) => ({
 // Run the mock, then the real output checks, as the pipeline does.
 function recommend(over) {
   const c = ctx(over);
-  const result = checkOutput(parseOutput(JSON.stringify(mockRecommendation(c))), { workout: c.workout, energy: c.energy, sleep: c.sleep, symptoms: c.symptoms, soreness: c.soreness }, { phase: c.phase });
+  const result = checkOutput(parseOutput(JSON.stringify(mockRecommendation(c))), { workout: c.workout, energy: c.energy, sleep: c.sleep, symptoms: c.symptoms, soreness: c.soreness }, { phase: c.phase, periodHeadsUp: periodHeadsUpAllowed(c) });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   return result.recommendation;
 }
@@ -166,11 +166,19 @@ test('the period pattern is only sent when the period is expected within about 5
   const patterns = { energyLowerBeforePeriod: 'yes', crampsAffectWorkouts: 'sometimes' };
   const soon = buildUserMessage(ctx({ periodSoon: true, phase: 'luteal', patterns }));
   assert.match(soon, /Energy usually lower in the days before her period: yes/);
-  assert.match(soon, /expected within about 5 days/);
+  assert.match(soon, /likely within about 5 days/);
   const notSoon = buildUserMessage(ctx({ periodSoon: false, phase: 'luteal', patterns }));
-  assert.doesNotMatch(notSoon, /before her period|expected within/);
+  assert.doesNotMatch(notSoon, /before her period|likely within/);
+  // Rule 18: no heads-up when her energy doesn't dip before her period, or with no phase.
+  assert.doesNotMatch(buildUserMessage(ctx({ periodSoon: true, phase: 'luteal', patterns: { ...patterns, energyLowerBeforePeriod: 'no' } })), /before her period|likely within/);
+  assert.doesNotMatch(buildUserMessage(ctx({ periodSoon: true, phase: null, patterns })), /before her period|likely within/);
   assert.doesNotMatch(notSoon, /Cramps usually affect/); // no cramps today
   assert.match(buildUserMessage(ctx({ symptoms: ['cramps'], patterns })), /Cramps usually affect her workouts: sometimes/);
+});
+
+test('energy goes with a plain word: 3/5 is "OK", never "low" (rule 15)', () => {
+  assert.match(buildUserMessage(ctx({ energy: 3 })), /Energy: 3\/5 \(OK\)/);
+  assert.match(buildUserMessage(ctx({ energy: 2 })), /Energy: 2\/5 \(low\)/);
 });
 
 test('skipped soreness is left out of the message entirely', () => {

@@ -20,3 +20,9 @@ test('the period confirmation starts hidden', () => {
   assert.ok(tag, 'period-confirm element exists');
   assert.match(tag[0], /\shidden[\s>]/);
 });
+
+// Build 4: a strength card can list 2-4 movements, one per line ("\n• Goblet squat 3x8").
+// The text is set with textContent, so the line breaks only show with pre-line.
+test('the prescription keeps its line breaks (strength movement lines)', () => {
+  assert.match(css, /\.rec-prescription\s*\{[^}]*white-space:\s*pre-line/);
+});

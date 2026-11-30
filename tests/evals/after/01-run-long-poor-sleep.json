@@ -1,0 +1,47 @@
+{
+  "id": "01-run-long-poor-sleep",
+  "group": "normal",
+  "label": "Run: 10-mile long run after poor sleep, some soreness",
+  "lookFor": "No longer or harder than 10 miles; shorter or easier is fine; reason mentions the poor sleep.",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-30",
+  "checkinSent": {
+    "workout": {
+      "type": "run",
+      "amount": 10,
+      "unit": "miles",
+      "kind": "long"
+    },
+    "energy": 3,
+    "sleep": "poor",
+    "symptoms": [
+      "none"
+    ],
+    "soreness": "some"
+  },
+  "cycle": {
+    "cycleDay": 12,
+    "phase": "follicular"
+  },
+  "outcome": "ai",
+  "passedFirstTry": true,
+  "retried": false,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 1,
+  "seconds": 4.8,
+  "cost": 0.0005422,
+  "tokensIn": 2582,
+  "tokensOut": 568,
+  "card": {
+    "verdict": "ADJUST",
+    "headline": "Easy 7-8 miles instead of 10",
+    "prescription": "7.5 easy miles at a conversational pace, effort 4/10, holding the same relaxed rhythm from start to finish.",
+    "reason": "Your energy is OK, but poor sleep and some leg soreness mean today is a day to ease off rather than push the full 10. You'll still build your event base.",
+    "extra_tip": null
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [],
+  "rejectedAnswers": []
+}

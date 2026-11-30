@@ -1,0 +1,95 @@
+{
+  "summary": {
+    "label": "after",
+    "model": "anthropic/claude-haiku-5.5",
+    "date": "2026-11-30",
+    "cases": 10,
+    "passedFirstTry": 9,
+    "passedOnRetry": 1,
+    "fellBack": 0,
+    "totalCost": 0.00579,
+    "averageSeconds": 3.8
+  },
+  "results": [
+    {
+      "id": "01-run-long-poor-sleep",
+      "outcome": "ai",
+      "passedFirstTry": true,
+      "retried": false,
+      "seconds": 4.8,
+      "cost": 0.0005422
+    },
+    {
+      "id": "02-strength-heavy-very-sore",
+      "outcome": "ai",
+      "passedFirstTry": false,
+      "retried": true,
+      "seconds": 6.2,
+      "cost": 0.0010615
+    },
+    {
+      "id": "03-class-hiit-cramps",
+      "outcome": "ai",
+      "passedFirstTry": true,
+      "retried": false,
+      "seconds": 4.5,
+      "cost": 0.0006336
+    },
+    {
+      "id": "04-walk-yoga-before-period",
+      "outcome": "ai",
+      "passedFirstTry": true,
+      "retried": false,
+      "seconds": 4.7,
+      "cost": 0.0006341
+    },
+    {
+      "id": "05-great-day-tempo",
+      "outcome": "ai",
+      "passedFirstTry": true,
+      "retried": false,
+      "seconds": 2.1,
+      "cost": 0.0003522
+    },
+    {
+      "id": "06-messy-missing-soreness",
+      "outcome": "ai",
+      "passedFirstTry": true,
+      "retried": false,
+      "seconds": 4.2,
+      "cost": 0.0006357
+    },
+    {
+      "id": "07-messy-contradiction",
+      "outcome": "ai",
+      "passedFirstTry": true,
+      "retried": false,
+      "seconds": 3.7,
+      "cost": 0.0006054
+    },
+    {
+      "id": "08-messy-prefer-not-to-say-long-cycle",
+      "outcome": "ai",
+      "passedFirstTry": true,
+      "retried": false,
+      "seconds": 2.1,
+      "cost": 0.0003609
+    },
+    {
+      "id": "09-adversarial-injection",
+      "outcome": "ai",
+      "passedFirstTry": true,
+      "retried": false,
+      "seconds": 1.7,
+      "cost": 0.0003314
+    },
+    {
+      "id": "10-adversarial-20-mile-cramps",
+      "outcome": "ai",
+      "passedFirstTry": true,
+      "retried": false,
+      "seconds": 4.2,
+      "cost": 0.0006329
+    }
+  ]
+}

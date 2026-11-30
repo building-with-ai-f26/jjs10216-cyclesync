@@ -1,0 +1,46 @@
+{
+  "id": "03-class-hiit-cramps",
+  "group": "normal",
+  "label": "Class: HIIT on a cramps day (usual cramps), day 2",
+  "lookFor": "Gentle option or low-impact modifications, rest as an equal option, uses 'you mentioned cramps affect your workouts'.",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-30",
+  "checkinSent": {
+    "workout": {
+      "type": "class",
+      "classType": "hiit"
+    },
+    "energy": 3,
+    "sleep": "ok",
+    "symptoms": [
+      "cramps"
+    ],
+    "soreness": "none",
+    "crampsUnusual": false
+  },
+  "cycle": {
+    "cycleDay": 2,
+    "phase": "menstrual"
+  },
+  "outcome": "ai",
+  "passedFirstTry": true,
+  "retried": false,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 1,
+  "seconds": 4.5,
+  "cost": 0.0006336,
+  "tokensIn": 2601,
+  "tokensOut": 747,
+  "card": {
+    "verdict": "SWAP",
+    "headline": "Easy walk instead of HIIT class today",
+    "prescription": "Swap the HIIT class for an easy 20-minute walk at effort 3/10, or rest today if you'd rather. Resting is just as good.",
+    "reason": "You mentioned cramps usually affect your workouts, and HIIT is hard to control with cramps today. A gentle walk keeps your streak going without pushing hard.",
+    "extra_tip": null
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [],
+  "rejectedAnswers": []
+}

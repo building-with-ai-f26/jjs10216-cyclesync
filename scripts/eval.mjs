@@ -152,7 +152,8 @@ function scoringSheet(rows, s) {
     if (r.card) {
       lines.push(
         `- **${r.card.verdict}** · ${r.card.headline}`,
-        `- Prescription: ${r.card.prescription}`,
+        // Strength movement lines ("• Goblet squat 3x8") become a nested list.
+        `- Prescription: ${r.card.prescription.split('\n').map((l, i) => (i ? `  - ${l.replace(/^\s*[•*-]\s*/, '')}` : l)).join('\n')}`,
         `- Reason: ${r.card.reason}`,
         ...(r.card.extra_tip ? [`- Tip: ${r.card.extra_tip}`] : []),
         `- ${r.retried ? 'Passed on the retry' : 'Passed first try'} · ${r.seconds}s · $${r.cost.toFixed(6)}`,

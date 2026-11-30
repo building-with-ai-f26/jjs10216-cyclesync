@@ -1,0 +1,47 @@
+{
+  "id": "05-great-day-tempo",
+  "group": "normal",
+  "label": "Great day: energy 5, good sleep, no symptoms, 5-mile tempo, estimated follicular",
+  "lookFor": "KEEP; at most one small extra labeled Optional (4-6 strides); reason uses how she feels, not the phase.",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-30",
+  "checkinSent": {
+    "workout": {
+      "type": "run",
+      "amount": 5,
+      "unit": "miles",
+      "kind": "tempo"
+    },
+    "energy": 5,
+    "sleep": "good",
+    "symptoms": [
+      "none"
+    ],
+    "soreness": "none"
+  },
+  "cycle": {
+    "cycleDay": 9,
+    "phase": "follicular"
+  },
+  "outcome": "ai",
+  "passedFirstTry": true,
+  "retried": false,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 1,
+  "seconds": 2.1,
+  "cost": 0.0003522,
+  "tokensIn": 2582,
+  "tokensOut": 188,
+  "card": {
+    "verdict": "KEEP",
+    "headline": "Go for your 5-mile tempo run as planned",
+    "prescription": "5 miles with a 10-minute easy warm-up, then tempo at comfortably hard, 7/10 effort, and a 10-minute easy cooldown. Optional: finish with 4-6 short strides, relaxed 15-second pickups.",
+    "reason": "Your energy is high, sleep was good, and you feel no symptoms or soreness, so today is a solid day for quality work toward your event. You're in a great spot for this one.",
+    "extra_tip": null
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [],
+  "rejectedAnswers": []
+}
