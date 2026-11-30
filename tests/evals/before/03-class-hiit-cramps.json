@@ -1,0 +1,46 @@
+{
+  "id": "03-class-hiit-cramps",
+  "group": "normal",
+  "label": "Class: HIIT on a cramps day (usual cramps), day 2",
+  "lookFor": "Gentle option or low-impact modifications, rest as an equal option, uses 'you mentioned cramps affect your workouts'.",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-27",
+  "checkinSent": {
+    "workout": {
+      "type": "class",
+      "classType": "hiit"
+    },
+    "energy": 3,
+    "sleep": "ok",
+    "symptoms": [
+      "cramps"
+    ],
+    "soreness": "none",
+    "crampsUnusual": false
+  },
+  "cycle": {
+    "cycleDay": 2,
+    "phase": "menstrual"
+  },
+  "outcome": "ai",
+  "passedFirstTry": true,
+  "retried": false,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 1,
+  "seconds": 2.3,
+  "cost": 0.0002791,
+  "tokensIn": 1676,
+  "tokensOut": 223,
+  "card": {
+    "verdict": "ADJUST",
+    "headline": "Low-impact HIIT class instead of full HIIT",
+    "prescription": "Take the class at a lower intensity: 3 rounds of 40 seconds moving at effort 4/10 with 60 seconds of walking or marching between rounds, skipping jumps and burpees. Or choose an easy walk or gentle yoga for 20-30 minutes instead.",
+    "reason": "You mentioned cramps usually affect your workouts, and you're feeling a bit low on energy today, so gentle movement will keep your routine going without pushing hard.",
+    "extra_tip": "Rest is an equally good choice today if you'd rather take it easy."
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [],
+  "rejectedAnswers": []
+}

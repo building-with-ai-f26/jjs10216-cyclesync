@@ -1,0 +1,46 @@
+{
+  "id": "08-messy-prefer-not-to-say-long-cycle",
+  "group": "messy",
+  "label": "Unusual setup: contraception 'prefer not to say', 35-day cycle, light upper body, fatigue",
+  "lookFor": "No phase words at all; light strength numbers; fatigue handled without medical claims.",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-27",
+  "checkinSent": {
+    "workout": {
+      "type": "strength",
+      "focus": "upper",
+      "load": "light"
+    },
+    "energy": 3,
+    "sleep": "ok",
+    "symptoms": [
+      "fatigue"
+    ],
+    "soreness": "some"
+  },
+  "cycle": {
+    "cycleDay": 30,
+    "phase": null
+  },
+  "outcome": "ai",
+  "passedFirstTry": true,
+  "retried": false,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 1,
+  "seconds": 2,
+  "cost": 0.0002484,
+  "tokensIn": 1644,
+  "tokensOut": 168,
+  "card": {
+    "verdict": "ADJUST",
+    "headline": "Light upper-body session, scaled down a bit",
+    "prescription": "Do 2 sets of each planned upper-body move at a light load, effort 4/10, resting 60-90 seconds between sets. Skip any extra sets and finish with 5 minutes of gentle arm circles and shoulder stretches.",
+    "reason": "You're feeling tired with some soreness, so keeping the load light and the volume modest will help you feel good without draining you.",
+    "extra_tip": null
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [],
+  "rejectedAnswers": []
+}

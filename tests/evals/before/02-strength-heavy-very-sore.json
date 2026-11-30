@@ -1,0 +1,46 @@
+{
+  "id": "02-strength-heavy-very-sore",
+  "group": "normal",
+  "label": "Strength: heavy lower body, energy 2, a lot of soreness",
+  "lookFor": "Lighter load or fewer sets, or swap to mobility, with sets/reps; no phase claim (estimated luteal).",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-27",
+  "checkinSent": {
+    "workout": {
+      "type": "strength",
+      "focus": "lower",
+      "load": "heavy"
+    },
+    "energy": 2,
+    "sleep": "ok",
+    "symptoms": [
+      "none"
+    ],
+    "soreness": "a_lot"
+  },
+  "cycle": {
+    "cycleDay": 18,
+    "phase": "luteal"
+  },
+  "outcome": "ai",
+  "passedFirstTry": true,
+  "retried": false,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 1,
+  "seconds": 2.1,
+  "cost": 0.0002799,
+  "tokensIn": 1659,
+  "tokensOut": 228,
+  "card": {
+    "verdict": "ADJUST",
+    "headline": "Lighter lower-body session instead of heavy lifting",
+    "prescription": "Squats or goblet squats at about 60% of your usual load for 3 sets of 8 reps, resting 90 seconds between sets, then stop at effort 6/10 and finish with 10 minutes of hip mobility and glute bridges. Skip the heavy deadlifts and lunges today.",
+    "reason": "Energy is low at 2/5 and soreness is high, so a lighter session keeps your strength habit going without adding more stress to tired muscles.",
+    "extra_tip": "Some women run a little warmer at this point in their cycle, so keep water nearby during your session."
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [],
+  "rejectedAnswers": []
+}

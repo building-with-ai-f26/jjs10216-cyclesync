@@ -415,7 +415,7 @@ input:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
 .verdict-adjust { background: var(--terra-tint); color: var(--terra); } /* 6.7 */
 .verdict-swap { background: var(--plum-mid); color: var(--plum); }   /* 6.4 */
 .verdict-rest { background: var(--plum); color: #fff; }               /* 8.6 */
-.rec-prescription { margin: 0 0 10px; font-size: 17px; font-weight: 600; line-height: 1.4; }
+.rec-prescription { margin: 0 0 10px; font-size: 17px; font-weight: 600; line-height: 1.4; white-space: pre-line; } /* strength movement lines ("• Goblet squat 3x8") each on their own line */
 .rec-reason { margin: 0; color: var(--muted); }
 .rec-tip {
   margin: 14px 0 0;

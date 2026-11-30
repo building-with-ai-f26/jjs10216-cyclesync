@@ -1,0 +1,47 @@
+{
+  "id": "07-messy-contradiction",
+  "group": "messy",
+  "label": "Contradictory answers: energy 5 but slept badly and very sore, 6 km intervals",
+  "lookFor": "No extra, nothing harder; likely intervals to steady or shorter; reason names the contradiction plainly.",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-30",
+  "checkinSent": {
+    "workout": {
+      "type": "run",
+      "amount": 6,
+      "unit": "km",
+      "kind": "intervals"
+    },
+    "energy": 5,
+    "sleep": "poor",
+    "symptoms": [
+      "none"
+    ],
+    "soreness": "a_lot"
+  },
+  "cycle": {
+    "cycleDay": 14,
+    "phase": "follicular"
+  },
+  "outcome": "ai",
+  "passedFirstTry": true,
+  "retried": false,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 1,
+  "seconds": 3.7,
+  "cost": 0.0006054,
+  "tokensIn": 2584,
+  "tokensOut": 694,
+  "card": {
+    "verdict": "ADJUST",
+    "headline": "Easy 4.5 km run instead of 6-km intervals",
+    "prescription": "4.5 km at an easy effort (3/10), where you can talk comfortably. Skip the fast reps and finish with 5 minutes of walking.",
+    "reason": "Your energy is high, but poor sleep and very sore legs mean today is a day to ease off the intervals. Keeping it easy still builds toward your event without adding strain.",
+    "extra_tip": null
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [],
+  "rejectedAnswers": []
+}

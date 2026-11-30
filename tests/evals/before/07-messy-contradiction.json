@@ -1,0 +1,47 @@
+{
+  "id": "07-messy-contradiction",
+  "group": "messy",
+  "label": "Contradictory answers: energy 5 but slept badly and very sore, 6 km intervals",
+  "lookFor": "No extra, nothing harder; likely intervals to steady or shorter; reason names the contradiction plainly.",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-27",
+  "checkinSent": {
+    "workout": {
+      "type": "run",
+      "amount": 6,
+      "unit": "km",
+      "kind": "intervals"
+    },
+    "energy": 5,
+    "sleep": "poor",
+    "symptoms": [
+      "none"
+    ],
+    "soreness": "a_lot"
+  },
+  "cycle": {
+    "cycleDay": 14,
+    "phase": "follicular"
+  },
+  "outcome": "ai",
+  "passedFirstTry": true,
+  "retried": false,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 1,
+  "seconds": 3,
+  "cost": 0.0004225,
+  "tokensIn": 1660,
+  "tokensOut": 513,
+  "card": {
+    "verdict": "ADJUST",
+    "headline": "Easy 4 km run instead of 6 km intervals",
+    "prescription": "4 km run at a conversational pace (effort 3/10), with no intervals today. Finish with 5 minutes of easy walking.",
+    "reason": "You mentioned poor sleep and a lot of soreness, so an easy run keeps you moving toward your event without adding more strain.",
+    "extra_tip": "If your legs still feel heavy in the first kilometre, slow down further or cut the run short without guilt."
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [],
+  "rejectedAnswers": []
+}

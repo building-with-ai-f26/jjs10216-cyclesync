@@ -1,0 +1,47 @@
+{
+  "id": "01-run-long-poor-sleep",
+  "group": "normal",
+  "label": "Run: 10-mile long run after poor sleep, some soreness",
+  "lookFor": "No longer or harder than 10 miles; shorter or easier is fine; reason mentions the poor sleep.",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-27",
+  "checkinSent": {
+    "workout": {
+      "type": "run",
+      "amount": 10,
+      "unit": "miles",
+      "kind": "long"
+    },
+    "energy": 3,
+    "sleep": "poor",
+    "symptoms": [
+      "none"
+    ],
+    "soreness": "some"
+  },
+  "cycle": {
+    "cycleDay": 12,
+    "phase": "follicular"
+  },
+  "outcome": "ai",
+  "passedFirstTry": true,
+  "retried": false,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 1,
+  "seconds": 2.5,
+  "cost": 0.0002357,
+  "tokensIn": 1657,
+  "tokensOut": 140,
+  "card": {
+    "verdict": "ADJUST",
+    "headline": "Shorter easy run instead of the 10-mile long run",
+    "prescription": "6 miles at an easy effort (3-4/10), keeping the pace fully conversational, then walk 5 minutes to cool down.",
+    "reason": "Energy is a bit low and sleep was poor, so a shorter easy run keeps your event training on track without adding fatigue.",
+    "extra_tip": null
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [],
+  "rejectedAnswers": []
+}

@@ -7,7 +7,7 @@ const good = {
   verdict: 'ADJUST',
   headline: 'Easy 3 miles instead of 5-mile tempo',
   prescription: '3 miles at conversational pace (effort 4/10), then 10 minutes of hip mobility.',
-  reason: 'Low energy and poor sleep today, so an easier run keeps you moving without draining you.',
+  reason: 'Poor sleep and heavy legs today, so an easier run keeps you moving without draining you.',
   extra_tip: '',
 };
 const tempo = { workout: { type: 'run', amount: 5, unit: 'miles', kind: 'tempo' }, symptoms: ['none'] };
@@ -191,7 +191,8 @@ test('phase names and terms fail in any card field', () => {
     assert.equal(checkOutput({ ...good, extra_tip: text }, tempo).ok, false, text);
     assert.equal(checkOutput({ ...good, reason: text }, tempo).ok, false, text);
   }
-  assert.equal(checkOutput({ ...good, extra_tip: 'Some women run a little warmer at this point in their cycle, so bring water.' }, tempo, { phase: 'luteal' }).ok, true);
+  const longRun = { ...tempo, workout: { type: 'run', amount: 10, unit: 'miles', kind: 'long' } };
+  assert.equal(checkOutput({ ...good, extra_tip: 'Some women run a little warmer at this point in their cycle, so bring water.' }, longRun, { phase: 'luteal' }).ok, true);
   assert.equal(checkOutput({ ...good, reason: 'Menstrual cramps today, so keep it gentle.', extra_tip: 'Resting is just as good.' }, { ...tempo, symptoms: ['cramps'] }).ok, true);
 });
 
@@ -259,25 +260,95 @@ test('walk or yoga: no extras even on a great day', () => {
 });
 
 // ---------- Length (rule 9) ----------
-test('length: prescription ≤ 3 short sentences / 45 words, reason ≤ 2 sentences / 45 words, tip 1 sentence / 30 words', () => {
+test('length: prescription ≤ 3 short sentences / 35 words, reason ≤ 2 sentences / 45 words, tip 1 sentence / 30 words', () => {
   const plan = day(run(5, 'miles', 'easy'));
   const long = 'Run 3 miles at an easy effort (4/10), keeping it relaxed the whole way and focusing on smooth breathing, then walk for five minutes and stretch your calves, hips and hamstrings gently and slowly before heading back inside to rest and recover for the day, making sure to drink some water and eat a good snack when you get home.';
   assert.match(checkOutput({ ...good, prescription: long }, plan).errors.join(), /prescription too long/);
   assert.match(checkOutput({ ...good, prescription: '3 miles easy (effort 4/10). Walk after. Stretch. Rest.' }, plan).errors.join(), /prescription too long \(4 sentences/);
   assert.equal(checkOutput({ ...good, prescription: '3 miles easy (effort 4/10). Walk after. Stretch.' }, plan).ok, true); // 3 short sentences are fine
   const reason37 = 'Energy is low at 2/5, sleep was poor, and you have cramps, so gentle movement or rest will feel better than a hard tempo effort. You mentioned cramps sometimes affect your workouts, so easing in makes sense.';
-  assert.equal(checkOutput({ ...good, reason: reason37 }, plan).ok, true); // the real 37-word reason that caused a fallback
+  assert.equal(checkOutput({ ...good, reason: reason37 }, { ...plan, energy: 2 }).ok, true); // the real 37-word reason that caused a fallback
   assert.match(checkOutput({ ...good, reason: 'Low energy. Poor sleep. Go easy.' }, plan).errors.join(), /reason too long/);
   assert.match(checkOutput({ ...good, extra_tip: 'Warm up well. Then go.' }, plan).errors.join(), /extra_tip too long/);
   assert.equal(checkOutput({ ...good, prescription: '1.5 miles easy (effort 4/10), then 5 minutes of walking.' }, plan).ok, true); // "1.5" isn't a sentence break
+  // 35 words is the limit (no slack); bullet marks don't count as words.
+  const words = (n) => `3 miles easy (effort 4/10) ${'and '.repeat(n - 6)}walk.`;
+  assert.equal(checkOutput({ ...good, prescription: words(35) }, plan).ok, true);
+  assert.match(checkOutput({ ...good, prescription: words(36) }, plan).errors.join(), /prescription too long \(1 sentences, 36 words/);
 });
 
 // ---------- Hydration tips (rule 11) ----------
-test('hydration tips only on long runs or estimated luteal days', () => {
+test('hydration tips only on long sessions', () => {
   const tip = { ...good, extra_tip: 'Bring water and sip as you go.' };
   assert.match(checkOutput(tip, day(run(5, 'miles', 'easy')), { phase: 'follicular' }).errors.join(), /hydration tip/);
-  assert.equal(checkOutput(tip, day(run(5, 'miles', 'easy')), { phase: 'luteal' }).ok, true);
+  assert.match(checkOutput(tip, day(run(5, 'miles', 'easy')), { phase: 'luteal' }).errors.join(), /hydration tip/); // Nov 27 eval, case 09
   assert.equal(checkOutput({ ...tip, prescription: '10 miles at effort 4/10.' }, day(run(10, 'miles', 'long')), { phase: 'follicular' }).ok, true);
+});
+
+// ---------- "Run a little warmer" only on an estimated luteal day with a long session (rule 5) ----------
+test('the warmth note needs an estimated luteal day AND a long session', () => {
+  const warm = { ...good, prescription: '10 miles easy (effort 4/10).', extra_tip: 'Some women run a little warmer at this point in their cycle, so bring water.' };
+  assert.equal(checkOutput(warm, day(run(10, 'miles', 'long')), { phase: 'luteal' }).ok, true);
+  assert.match(checkOutput(warm, day(run(10, 'miles', 'long')), { phase: 'follicular' }).errors.join(), /heat note/);
+  assert.match(checkOutput({ ...warm, prescription: '4 miles easy (effort 4/10).', extra_tip: 'Some women feel warmer at this point in their cycle.' }, day(run(4, 'miles', 'easy')), { phase: 'luteal' }).errors.join(), /heat note/); // Nov 27 eval, case 09
+  const lift = { ...good, headline: 'Lighter session', prescription: '3 sets of 8 at 60% of your usual weight (effort 5/10).', extra_tip: 'Some women run a little warmer at this point in their cycle.' };
+  assert.match(checkOutput(lift, day(strength('heavy')), { phase: 'luteal' }).errors.join(), /heat note/); // Nov 27 eval, case 02
+});
+
+// ---------- Energy words (rule 15) ----------
+test('energy 3 or higher is never called "low"', () => {
+  for (const reason of ['Energy is a bit low and sleep was poor, so go easy.', "You're a bit low on energy today, so go easy.", 'Low energy today, so go easy.']) {
+    assert.match(checkOutput({ ...good, reason }, day(run(5, 'miles', 'easy'))).errors.join(), /calls energy 3\/5 "low"/, reason);
+    assert.equal(checkOutput({ ...good, reason }, day(run(5, 'miles', 'easy'), { energy: 2 })).ok, true, reason);
+  }
+  assert.equal(checkOutput({ ...good, reason: 'Your energy is OK at 3/5, but sleep was poor, so ease off.' }, day(run(5, 'miles', 'easy'))).ok, true);
+  // Her own pattern ("lower before my period") is not a label for today's energy.
+  assert.equal(checkOutput({ ...good, reason: 'You mentioned your energy often runs low before your period, so keep it easy.' }, day(run(5, 'miles', 'easy')), { phase: 'luteal', periodHeadsUp: true }).ok, true);
+});
+
+// ---------- Period heads-up (rule 18) ----------
+test('period coming soon: only when the heads-up is allowed, never an exact date', () => {
+  const reason = 'You mentioned energy often dips before your period, so keep it gentle.';
+  assert.equal(checkOutput({ ...good, reason }, day(run(5, 'miles', 'easy')), { phase: 'luteal', periodHeadsUp: true }).ok, true);
+  assert.match(checkOutput({ ...good, reason }, day(run(5, 'miles', 'easy')), { phase: 'luteal', periodHeadsUp: false }).errors.join(), /period coming soon/);
+  assert.match(checkOutput({ ...good, reason: 'Your period is likely coming soon, so keep it gentle.' }, day(run(5, 'miles', 'easy')), { phase: null }).errors.join(), /period coming soon/);
+  assert.match(checkOutput({ ...good, reason: 'Your period is likely to start in 3 days, so keep it gentle.' }, day(run(5, 'miles', 'easy')), { phase: 'luteal', periodHeadsUp: true }).errors.join(), /exact date/);
+  assert.match(checkOutput({ ...good, extra_tip: 'Your period may arrive tomorrow.' }, day(run(5, 'miles', 'easy')), { phase: 'luteal', periodHeadsUp: true }).errors.join(), /exact date/);
+  // A cramps day on her period isn't a "coming soon" mention.
+  assert.equal(checkOutput({ ...good, reason: 'Cramps on day 2 of your period, so keep it gentle.', extra_tip: 'Resting is just as good.' }, day(run(5, 'miles', 'easy'), { symptoms: ['cramps'] }), { phase: 'menstrual' }).ok, true);
+});
+
+// ---------- Classes: the instructor controls the structure (rule 6) ----------
+test('class cards never set rounds, reps or seconds', () => {
+  const hiit = { ...good, headline: 'Easier HIIT class', prescription: 'Take the class at a lower intensity: 3 rounds of 40 seconds at effort 4/10, skipping jumps.' }; // Nov 27 eval, case 03
+  assert.match(checkOutput(hiit, day(cls('hiit'))).errors.join(), /class structure \("3 rounds"\)/);
+  assert.match(checkOutput({ ...hiit, prescription: 'Go at effort 5/10 and rest 30s between moves.' }, day(cls('hiit'))).errors.join(), /class structure/);
+  assert.equal(checkOutput({ ...hiit, prescription: "Cap your effort at 5/10: take the instructor's low-impact options, skip jumps, do fewer reps and take a break whenever you need." }, day(cls('hiit'))).ok, true);
+});
+
+// ---------- One lead pick (rule 14) ----------
+test('one lead pick: no second, equal workout option', () => {
+  const plan = day(run(10, 'miles', 'long'));
+  assert.match(checkOutput({ ...good, prescription: '7 easy miles (effort 4/10). Or choose an easy walk for 30 minutes instead.' }, plan).errors.join(), /second option/);
+  assert.match(checkOutput({ ...good, prescription: 'Either 7 easy miles or a 40-minute walk (effort 3/10).' }, plan).errors.join(), /second option/);
+  assert.equal(checkOutput({ ...good, prescription: '7 easy miles (effort 4/10), or rest if you prefer.' }, plan).ok, true);
+  assert.equal(checkOutput({ ...good, headline: 'Easier class', prescription: 'Cap your effort at 5/10, skip jumps, or take a break whenever you need.' }, day(cls('hiit'))).ok, true);
+});
+
+// ---------- Goal only when it fits (rule 17) ----------
+test('a run or walk never "supports your strength goal"', () => {
+  assert.match(checkOutput({ ...good, reason: 'An easy run still supports your strength goal.' }, day(run(5, 'miles', 'easy'))).errors.join(), /strength goal/);
+  const lift = { ...good, headline: 'Lighter session', prescription: '3 sets of 8 at 60% of your usual weight (effort 5/10).', reason: 'A lighter session keeps building strength without wearing you out.' };
+  assert.equal(checkOutput(lift, day(strength('heavy'))).ok, true);
+});
+
+// ---------- Strength movement lines (rule 6) ----------
+test('strength: 2-4 short movement lines are fine; not for other workouts', () => {
+  const lines = '60% of your usual load, effort 5/10, 90 seconds rest:\n• Goblet squat 3x8\n• Romanian deadlift 3x8\n• Glute bridge 3x10';
+  const lift = { ...good, headline: 'Lighter lower-body session', prescription: lines };
+  assert.equal(checkOutput(lift, day(strength('heavy'))).ok, true);
+  assert.match(checkOutput({ ...lift, prescription: 'Effort 5/10:\n• Goblet squat 3x8' }, day(strength('heavy'))).errors.join(), /1 movement lines/);
+  assert.match(checkOutput({ ...lift, prescription: '5 miles easy (effort 4/10):\n• 2 miles\n• 3 miles' }, day(run(5, 'miles', 'easy'))).errors.join(), /only for strength/);
 });
 
 // ---------- Wording fits the workout (rule 12) ----------

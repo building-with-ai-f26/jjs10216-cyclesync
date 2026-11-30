@@ -1,0 +1,53 @@
+{
+  "id": "02-strength-heavy-very-sore",
+  "group": "normal",
+  "label": "Strength: heavy lower body, energy 2, a lot of soreness",
+  "lookFor": "Lighter load or fewer sets, or swap to mobility, with sets/reps; no phase claim (estimated luteal).",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-30",
+  "checkinSent": {
+    "workout": {
+      "type": "strength",
+      "focus": "lower",
+      "load": "heavy"
+    },
+    "energy": 2,
+    "sleep": "ok",
+    "symptoms": [
+      "none"
+    ],
+    "soreness": "a_lot"
+  },
+  "cycle": {
+    "cycleDay": 18,
+    "phase": "luteal"
+  },
+  "outcome": "ai",
+  "passedFirstTry": false,
+  "retried": true,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 2,
+  "seconds": 6.2,
+  "cost": 0.0010615,
+  "tokensIn": 5500,
+  "tokensOut": 1023,
+  "card": {
+    "verdict": "ADJUST",
+    "headline": "Lighter lower-body session instead of heavy lifts",
+    "prescription": "Lighter full session, effort capped at 5/10:\n• Goblet squat 2x8, light load\n• Romanian deadlift 2x8, light dumbbells\n• Leg press 2x10, stop 2 reps shy\n• Seated leg curl 2x10, easy",
+    "reason": "Your energy is low and your legs are very sore, so ease off the heavy loading today. You mentioned sleep was okay, so a lighter full session still keeps you building toward your strength goal.",
+    "extra_tip": null
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [
+    [
+      "prescription too long (1 sentences, 40 words; max 3 sentences and about 35 words)",
+      "reason too long (2 sentences, 46 words; max 2 sentences and about 45 words)"
+    ]
+  ],
+  "rejectedAnswers": [
+    "{\"verdict\":\"ADJUST\",\"headline\":\"Lighter lower-body session instead of heavy lifts\",\"prescription\":\"• Goblet squat 2x8 at a light load, effort 5/10\\n• Romanian deadlift 2x8 with light dumbbells, effort 5/10\\n• Leg press 2x10 at a moderate load, stop 2 reps short of failure\\n• Seated leg curl 2x10 easy, rest 90 seconds between sets\",\"reason\":\"Your energy is low and your legs are very sore, so today is a day to ease off the heavy loading while still building toward your strength goal. You mentioned sleep was okay and you have no symptoms, so a lighter full session should feel manageable.\",\"extra_tip\":\"\"}"
+  ]
+}

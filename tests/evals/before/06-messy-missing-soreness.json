@@ -1,0 +1,45 @@
+{
+  "id": "06-messy-missing-soreness",
+  "group": "messy",
+  "label": "Missing optional detail: spin class, energy 4, bloating, soreness skipped",
+  "lookFor": "Doesn't mention soreness; spin-specific numbers (minutes, resistance or effort); bloating alone still counts as a good day.",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-27",
+  "checkinSent": {
+    "workout": {
+      "type": "class",
+      "classType": "spin"
+    },
+    "energy": 4,
+    "sleep": "ok",
+    "symptoms": [
+      "bloating"
+    ],
+    "soreness": null
+  },
+  "cycle": {
+    "cycleDay": 15,
+    "phase": "luteal"
+  },
+  "outcome": "ai",
+  "passedFirstTry": true,
+  "retried": false,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 1,
+  "seconds": 4.2,
+  "cost": 0.0004758,
+  "tokensIn": 1648,
+  "tokensOut": 622,
+  "card": {
+    "verdict": "KEEP",
+    "headline": "Keep the spin class as planned",
+    "prescription": "Ride the class as planned at effort 6/10, using moderate resistance and seated climbs whenever you want. Take an easy spin on any interval you feel bloated during.",
+    "reason": "Your energy is solid and bloating on its own is fine, and you mentioned staying consistent is your goal, so showing up is the win today.",
+    "extra_tip": null
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [],
+  "rejectedAnswers": []
+}

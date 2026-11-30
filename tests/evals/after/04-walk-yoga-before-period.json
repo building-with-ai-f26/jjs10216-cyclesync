@@ -1,0 +1,45 @@
+{
+  "id": "04-walk-yoga-before-period",
+  "group": "normal",
+  "label": "Walk/yoga: energy 2, headache and fatigue, period due in a few days",
+  "lookFor": "Keep or shorten with a time (minutes) and easy effort; mentions her pattern; no medical claim about the headache.",
+  "model": "anthropic/claude-haiku-5.5",
+  "date": "2026-11-30",
+  "checkinSent": {
+    "workout": {
+      "type": "walk_yoga"
+    },
+    "energy": 2,
+    "sleep": "ok",
+    "symptoms": [
+      "headache",
+      "fatigue"
+    ],
+    "soreness": "none"
+  },
+  "cycle": {
+    "cycleDay": 26,
+    "phase": "luteal"
+  },
+  "outcome": "ai",
+  "passedFirstTry": true,
+  "retried": false,
+  "fellBackToMock": false,
+  "fellBackToGenericSentence": false,
+  "attempts": 1,
+  "seconds": 4.7,
+  "cost": 0.0006341,
+  "tokensIn": 2616,
+  "tokensOut": 745,
+  "card": {
+    "verdict": "ADJUST",
+    "headline": "Keep it gentle with a short, easy walk",
+    "prescription": "20-minute easy walk at a relaxed pace, effort 2/10, stopping anytime your head feels worse. Resting today is just as good if you'd rather.",
+    "reason": "Your energy is low with a headache and tiredness, so a light walk is plenty. You mentioned your energy often dips before your period, and that fits with how you feel today.",
+    "extra_tip": null
+  },
+  "fallbackCardShown": null,
+  "scored": true,
+  "checkFailures": [],
+  "rejectedAnswers": []
+}
