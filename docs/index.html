@@ -248,6 +248,8 @@
       </div>
       <img src="images/posthog-dashboard.png" alt="PostHog dashboard for CycleSync: pageviews, clicks and check-in funnel events" style="display: block; width: 100%; height: auto; margin-top: 16px; border: 1px solid var(--border); border-radius: 8px;" />
       <p class="meta" style="margin-top: 8px;">PostHog dashboard for this page and the app.</p>
+      <img src="images/posthog-live-vercel.png" alt="PostHog Activity view filtered to the Vercel app: pageviews, checkin_started, checkin_completed and result_shown events with anonymous person IDs" style="display: block; width: 100%; height: auto; margin-top: 16px; border: 1px solid var(--border); border-radius: 8px;" />
+      <p class="meta" style="margin-top: 8px;">Live PostHog events from the Vercel app, Dec 2026. Funnel events (checkin_started, checkin_completed, result_shown) arrive with anonymous IDs only; no health answers or invite codes are recorded.</p>
 
       <h3>5. PRD v3 (Build 3): Hosting, Data, Access & Security</h3>
       <p><strong>Hosting: Vercel (free plan).</strong> The app's <code>api/</code> folder already fit Vercel's format, so it went live without a rewrite. I didn't pick Render because its free plan sleeps after 15 minutes, which would make the first morning check-in slow. Pushing to <code>main</code> deploys the site, and a bad deploy can be rolled back in one click.</p>
