@@ -122,3 +122,19 @@ Details and evidence for each are below.
 - **The database can pause.** Supabase pauses free projects after a period of no activity. The app stops working until the project is restored from the Supabase dashboard.
 - **Tester data is temporary.** All tester data is deleted at the end of the semester (by December 31, 2026, as the privacy note says).
 - **The security test can't prove it would catch a broken lock.** It shows refusals, but we can't safely loosen the lock on the live database to see a failure. The SQL Editor check (no grants to `anon`/`authenticated`) is the second piece of evidence.
+
+## Build 5 launch checks (Dec 5, 2026)
+
+- **Key search: no real secrets found.** Searched for `sb_secret_`, `service_role`, `sk-or-`, `sk-ant-`, `sk-proj-` and `sk_live_`.
+  - **Repo (all files except `.env`):** `sb_secret_` hits are the placeholder `sb_secret_...`, the fake `sb_secret_TEST_ONLY_not_a_real_key`, a prefix check in `lib/db-supabase.js`, and mentions in docs. `service_role` is the role name in `supabase/schema.sql` grants, comments and docs. `sk-or-` is the fake `sk-or-v1-FAKE-TEST-KEY-not-real` and a search pattern in `tests/live-check.mjs`. `sk-ant-`, `sk-proj-`, `sk_live_`: 0.
+  - **All Git history (75 commits, every local and remote branch):** the only key-shaped values ever committed are `sb_secret_TEST_ONLY_not_a_real_key`, `sk-or-v1-FAKE-TEST-KEY-not-real` and `sk-or-v1-replace-with-your-key` (template text in the first `.env.example`). `sk-ant-`, `sk-proj-` and `sk_live_` never appear. `.env` and `data/` were never committed.
+  - **Live site** (`index.html` and every file it loads: `invite.js`, `analytics.js`, `app.js`, `styles.css`, `manifest.json`; plus `/api/config`): 0 hits for every pattern. `/api/config` returns only the public PostHog key and host. PostHog's own script (`array.js`, loaded by `analytics.js`) also has 0 hits.
+- **Spending cap:** the `cyclesync-live` OpenRouter key, used only by the live app, has a $2 limit (confirmed Dec 5). The rate limits from Build 3 still apply on top of it.
+- **Where logs live (Vercel):**
+  - **Build logs:** Deployments → a deployment → Deploy Logs.
+  - **Runtime logs** (what the `api/` routes print while running): the Logs tab.
+  - A `[tls-profile] applied 'aws' -> …` line shows up in the runtime logs for `/api/context` and `/api/config`. It doesn't come from our code: nothing in the repo or its Git history prints it, and the app has no npm packages. The `/var/runtime/` path points to the hosting runtime our functions run on, not to anything we ship.
+- **Rollback drill: passed, under 1 minute.**
+  - Instant Rollback from `fcf70bd` to `e41f1de`: Vercel showed "Rolled back 57s ago".
+  - Undone with Manage → Promote `fcf70bd`, which turned automatic assignment of production domains back on (a rollback turns it off, so new pushes to `main` wouldn't go live until it's back on).
+  - `fcf70bd` is Production Current again.
