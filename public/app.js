@@ -70,7 +70,7 @@ function setRadio(form, name, value) {
 
 // Every API call carries her invite code (public/invite.js).
 // - fetch itself fails (offline, server down) → NetworkError.
-// - no code → the invite-only screen.
+// - no code → the welcome screen ("Try the demo").
 // - a dead code (revoked, unknown, malformed), or a setup made with another
 //   invite → "This link no longer works." (allowOtherInvite: start() handles
 //   the other-invite case itself.)
@@ -99,10 +99,65 @@ async function api(path, { allowOtherInvite = false, ...options } = {}) {
 class InviteRequired extends Error {}
 class NetworkError extends Error {}
 
+// No code → the welcome screen. A dead personal link → only "This link no
+// longer works." (never the welcome screen, so she knows her link is the problem).
 function showInviteScreen(deadLink) {
-  $('invite-need').hidden = deadLink;
+  $('welcome').hidden = deadLink;
   $('invite-dead').hidden = !deadLink;
+  $('demo-bar').hidden = true;
   showScreen('invite');
+}
+
+// ---------- The demo (Build 5) ----------
+// "Try the demo": the server makes this visitor their OWN copy of a made-up
+// sample profile (a new demo invite) and returns its code, which is then used
+// like a personal link. Over the daily cap → a friendly message, no button.
+$('try-demo').addEventListener('click', async () => {
+  const button = $('try-demo');
+  $('demo-error').hidden = true;
+  button.disabled = true;
+  try {
+    userId = newUserId(); // a fresh browser ID: never another setup's
+    const { ok, status, data } = await api('/api/demo', {
+      method: 'POST',
+      body: JSON.stringify({ userId, today: todayLocal() }),
+    });
+    if (status === 429) {
+      $('demo-full').textContent = data.error;
+      $('demo-full').hidden = false;
+      button.hidden = true;
+      return;
+    }
+    if (!ok) throw new Error(data.error);
+    globalThis.csInvite?.setDemo(data.code);
+    window.csAnalytics?.setDemo(true);
+    track('demo_started');
+    await start();
+  } catch (err) {
+    $('demo-error').textContent = problemMessage(err);
+    $('demo-error').hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+// "Leave demo": forget the demo code and start again from the welcome screen.
+// The demo copy stays in the database until all demo data is deleted.
+$('leave-demo').addEventListener('click', () => {
+  globalThis.csInvite?.clear();
+  window.csAnalytics?.setDemo(false);
+  userId = newUserId();
+  profile = null;
+  cycle = null;
+  currentCheckinId = null;
+  $('demo-full').hidden = true;
+  $('try-demo').hidden = false;
+  showInviteScreen(false);
+});
+
+function showDemoBar(isDemo) {
+  $('demo-bar').hidden = !isDemo;
+  window.csAnalytics?.setDemo(isDemo);
 }
 
 // The message for an error caught around an API call. "Could not reach the
@@ -196,6 +251,7 @@ async function loadContext() {
   if (!ok) return status === 404 ? 'not-set-up' : 'error';
   profile = data.profile;
   cycle = data.cycle;
+  showDemoBar(data.demo === true);
   return 'ok';
 }
 
@@ -423,6 +479,7 @@ function renderStep() {
   // "Edit my setup", "Update my cycle" and the science panel only before the check-in starts.
   $('home-links').hidden = checkinStarted || index !== 0;
   $('home-science').hidden = $('home-links').hidden;
+  $('history').hidden = $('home-links').hidden || !historyLoaded;
   $('workout-day').hidden = $('home-links').hidden || $('workout-day').dataset.usual !== 'true';
 
   // Coming back to a tap-to-answer question she already answered: show
@@ -476,6 +533,7 @@ checkinForm.addEventListener('change', (event) => {
     checkinStarted = true;
     $('home-links').hidden = true;
     $('home-science').hidden = true;
+    $('history').hidden = true;
     $('workout-day').hidden = true;
     track('checkin_started');
   }
@@ -638,6 +696,7 @@ function showSafety(rules) {
 $('safety-back').addEventListener('click', () => {
   resetCheckin();
   showScreen('checkin');
+  loadHistory();
 });
 
 // ---------- Recommendation card ----------
@@ -719,7 +778,59 @@ $('result-new').addEventListener('click', () => {
   currentCheckinId = null;
   resetCheckin();
   showScreen('checkin');
+  loadHistory();
 });
+
+// ---------- "Past 4 weeks" (home screen, Build 5) ----------
+// One square per day for the last 28 days, oldest first, today outlined.
+// The colour (and shape) says what she tapped on that day's card. Read only:
+// GET /api/history sends just the date, verdict and response of each check-in.
+let historyLoaded = false;
+const HISTORY_CLASS = { do_this: 'sq-do_this', rest: 'sq-rest', original_plan: 'sq-other', something_else: 'sq-other' };
+const HISTORY_WORDS = { do_this: 'did it', rest: 'rested', original_plan: 'original plan', something_else: 'something else' };
+
+function addDays(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+async function loadHistory() {
+  try {
+    const { ok, data } = await api(`/api/history?userId=${userId}&today=${todayLocal()}`);
+    if (!ok) return;
+    renderHistory(data);
+  } catch {
+    // The history is extra: if it can't load, the check-in still works.
+  }
+}
+
+function renderHistory({ since, today, days }) {
+  const byDate = new Map(days.map((c) => [c.date, c]));
+  const squares = [];
+  for (let date = since; date <= today; date = addDays(date, 1)) {
+    const c = byDate.get(date);
+    const sq = document.createElement('span');
+    sq.className = `sq ${c ? HISTORY_CLASS[c.response] ?? 'sq-none' : 'sq-empty'}${date === today ? ' sq-today' : ''}`;
+    sq.title = `${friendlyDate(date)}: ${c ? HISTORY_WORDS[c.response] ?? 'checked in' : 'no check-in'}`;
+    squares.push(sq);
+  }
+  $('history-grid').replaceChildren(...squares);
+
+  const count = (...responses) => days.filter((c) => responses.includes(c.response)).length;
+  const parts = [
+    [count('do_this'), 'did it'],
+    [count('original_plan', 'something_else'), 'original plan or something else'],
+    [count('rest'), 'rested'],
+  ].filter(([n]) => n > 0).map(([n, words]) => `${n} ${words}`);
+  const total = days.length;
+  const summary = total === 0
+    ? 'No check-ins yet. Your check-ins will show up here.'
+    : `${total} check-in${total === 1 ? '' : 's'}${parts.length ? `: ${parts.join(', ')}` : ''}.`;
+  $('history-summary').textContent = summary;
+  $('history-grid').setAttribute('aria-label', `Past 4 weeks. ${summary}`);
+  historyLoaded = true;
+  $('history').hidden = $('home-links').hidden;
+}
 
 // ---------- "The science behind CycleSync" (setup and home screens) ----------
 // One copy in <template>, placed in each slot. Opening it sends one
@@ -754,9 +865,10 @@ async function start() {
   renderContext();
   resetCheckin();
   showScreen('checkin');
+  loadHistory();
 }
 
 start().catch((err) => {
-  if (err instanceof InviteRequired) return; // the invite-only screen is already showing
+  if (err instanceof InviteRequired) return; // the welcome (or dead-link) screen is already showing
   $('loading').textContent = problemMessage(err);
 });

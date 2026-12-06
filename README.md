@@ -2,7 +2,7 @@
 
 **A women's health AI coach.** A 20-second morning check-in that tells active women whether to keep, adjust, swap, or rest today's planned workout, based on how they actually feel and where they are in their cycle.
 
-**Status:** In progress, launching December 2026. · [Live app](https://jjs10216-cyclesync.vercel.app) (invite-only for testers) · [Product Page](https://building-with-ai-f26.github.io/jjs10216-cyclesync/)
+**Status:** In progress, launching December 2026. · [Live app](https://jjs10216-cyclesync.vercel.app) (testers use a personal link; anyone can try the demo) · [Product Page](https://building-with-ai-f26.github.io/jjs10216-cyclesync/)
 
 <img src="docs/images/cyclesync-card.png" alt="A CycleSync recommendation card: ADJUST, easy 4 miles or rest instead of an 8-mile tempo run, with Do this / Original plan / Something else / Rest buttons" width="320">
 
@@ -27,6 +27,7 @@ Tap-only check-in → safety rules in code → cycle day + estimated phase → A
   A failed answer is retried once, with the AI told which rules it broke. If it fails again, a rule-based coach answers instead.
 - **Privacy:**
   - **Invite-only:** each tester gets a personal invite link. Codes are stored only as hashes, and one invite can't reach another tester's data.
+  - **Demo:** without a link, "Try the demo" gives each visitor their own copy of a made-up sample profile (up to 150 new copies a day, 3 AI check-ins each). Demo data is deleted after Demo Day.
   - **Analytics:** health answers and the recommendation card are hidden in PostHog session replays and never sent as event data.
   - **Database:** Supabase Postgres with Row Level Security on every table and no access for the public key. Only the server, holding a key that lives only in Vercel's settings, can read or write data.
   - **AI spending:** limited by a rate limit on AI check-ins.
@@ -64,7 +65,7 @@ npm run invite -- --local dev     # makes a local invite and prints your link
 npm run dev                       # then open the link it printed
 ```
 
-The app is invite-only, so open the printed `http://localhost:3000/?code=...` link, not the bare address. To use the real AI, add `OPENROUTER_API_KEY` to `.env`. `npm run test:browser` runs the click-through check; it needs Google Chrome.
+Open the printed `http://localhost:3000/?code=...` link to use your own account; the bare address shows the welcome screen with "Try the demo". To use the real AI, add `OPENROUTER_API_KEY` to `.env`. `npm run test:browser` runs the click-through check; it needs Google Chrome.
 
 ## Course context
 

@@ -54,11 +54,12 @@ function addPastCalls(inviteId, count, minutesAgo) {
 }
 
 test('the limits match the plan and supabase/schema.sql', () => {
-  assert.deepEqual(db.AI_LIMITS, { per10Min: 5, perDay: 20, globalPerDay: 300 });
+  assert.deepEqual(db.AI_LIMITS, { per10Min: 5, perDay: 20, demoPerDay: 3, globalPerDay: 600 });
   const sql = readFileSync(join(import.meta.dirname, '..', 'supabase', 'schema.sql'), 'utf8');
   assert.match(sql, /recent_count >= 5/);
   assert.match(sql, /day_count >= 20/);
-  assert.match(sql, /global_count >= 300/);
+  assert.match(sql, /demo and day_count >= 3/);
+  assert.match(sql, /global_count >= 600/);
 });
 
 test('30 check-ins fired at once → only 5 get through, the other 25 get 429', async () => {
@@ -117,15 +118,40 @@ test('calls older than 24 hours no longer count', async () => {
   assert.equal((await send(t)).status, 200);
 });
 
-test('300 AI check-ins in a day across everyone → everyone gets 429', async () => {
+test('600 AI check-ins in a day across everyone → no AI call, the rule-based coach\'s card instead (Build 5)', async () => {
   const others = await newTester();
   const data = JSON.parse(readFileSync(file, 'utf8'));
   const sofar = data.aiCalls.filter((c) => Date.parse(c.createdAt) > Date.now() - 86_400_000).length;
-  addPastCalls(others.inviteId, 300 - sofar, 30);
+  addPastCalls(others.inviteId, 600 - sofar, 30);
   const t = await newTester();
   const res = await send(t);
-  assert.equal(res.status, 429);
-  assert.equal((await res.json()).error, 'CycleSync has reached its limit for today. Please try again tomorrow.');
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.recommendation.verdict, 'KEEP');
+  const saved = await db.getCheckin(body.checkinId);
+  assert.equal(saved.source, 'limit-fallback');
+  assert.equal(saved.attempts, 0, 'the AI was never called');
+  const after = JSON.parse(readFileSync(file, 'utf8')).aiCalls.length;
+  assert.equal(after, 600, 'no AI slot was recorded');
+
+  // Her own limits still show their messages, even over the app-wide limit.
+  addPastCalls(t.inviteId, 5, 1);
+  const own = await send(t);
+  assert.equal(own.status, 429);
+  assert.equal((await own.json()).error, "You've checked in a lot just now. Try again in a few minutes.");
+});
+
+test('over the app-wide limit: the AI is never called, and safety rules still come first', async () => {
+  let aiCalls = 0;
+  const ai = async () => { aiCalls++; return { text: JSON.stringify(good), model: 'x', usage: {} }; };
+  const t = await newTester();
+  // The file is already over 600 from the test above.
+  const out = await runCheckin({ userId: t.userId, inviteId: t.inviteId, profile, checkin: normal, today }, { ai });
+  assert.equal(aiCalls, 0);
+  assert.equal((await db.getCheckin(out.checkinId)).source, 'limit-fallback');
+  const safety = await runCheckin({ userId: t.userId, inviteId: t.inviteId, profile, checkin: heavy, today }, { ai });
+  assert.equal(safety.safety[0].rule, 'heavy_bleeding');
+  assert.equal(aiCalls, 0);
 });
 
 test('a revoked invite gets no AI slot', async () => {

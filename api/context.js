@@ -1,7 +1,8 @@
 // GET /api/context?userId=...&today=YYYY-MM-DD
 // Everything the check-in screen needs to open: her setup answers plus
 // today's cycle day and estimated phase. 404 means she hasn't set up yet.
-// Needs a valid invite code (lib/invites.js).
+// Needs a valid invite code (lib/invites.js). demo: true for a demo copy
+// (lib/demo.js), so the page shows the "Demo profile" label.
 import { getProfile } from '../lib/db.js';
 import { isValidUserId } from '../lib/profile.js';
 import { cycleContext, isValidToday } from '../lib/cycle.js';
@@ -20,7 +21,7 @@ export async function GET(request) {
   if (!profile) return error(404, 'No onboarding answers saved yet.');
   if (!(await ownsProfile(profile, invite, userId))) return otherInvite();
 
-  return Response.json({ profile, cycle: cycleContext(profile, today) });
+  return Response.json({ profile, cycle: cycleContext(profile, today), demo: invite.isDemo === true });
 }
 
 function error(status, message) {

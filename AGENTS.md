@@ -10,10 +10,11 @@
 ### Project structure
 - `public/`: what the browser sees. `index.html` (all screens), `app.js` (screens, sends answers to the server), `analytics.js` (the only file that talks to PostHog), `styles.css`.
 - `server.js`: local-only server. Serves `public/` and sends `/api/<name>` to `api/<name>.js`.
-- `api/`: one file per server action (Vercel format): `onboarding`, `context` (today's cycle day/phase), `checkin` (runs the pipeline), `response`, `period`, `config` (public PostHog key), `health`.
+- `api/`: one file per server action (Vercel format): `onboarding`, `context` (today's cycle day/phase), `checkin` (runs the pipeline), `response`, `period`, `history` ("Past 4 weeks", read only), `demo` ("Try the demo", the only route open without an invite), `config` (public PostHog key), `health`.
 - `lib/`: the logic, each piece tested on its own.
   - `pipeline.js` runs the steps in order: `safety.js` (safety rules in code, before any AI call) → `cycle.js` (cycle day + estimated phase) → `prompt.js` + `ai.js` (OpenRouter call, tokens and cost) → `checks.js` (output checks, retry with feedback) → `mock-ai.js` (free mock coach and rule-based fallback) → `db.js` (save).
   - `checkin.js` and `profile.js` validate input.
+  - `demo.js` builds a demo copy: the made-up "Demo profile" and its sample check-ins (Build 5).
   - `db.js` is the only file that reads or writes saved data.
 - `data/`: `cyclesync-db.json`, the local health data. Ignored by Git, never committed.
 - `tests/`: unit tests (`*.test.js`), the browser check (`browser-check.mjs`), the real-AI cases (`real-ai.mjs`).
@@ -68,6 +69,7 @@
 - **Database changes:** written as SQL for Julia to review. Julia runs it herself in Supabase → SQL Editor.
 - **Invites:** `npm run invite -- tester-N` prints a link and one `insert` line. Labels are nicknames only, never real names. Julia runs the `insert` line in the SQL Editor and sends the link privately.
 - **Supabase pause:** the free project pauses after a quiet week. If the app stops working, restore it from the Supabase dashboard.
+- **Demo copies:** "Try the demo" makes a new invite flagged `is_demo` for each visitor (150 per 24 hours, 3 AI check-ins each). After Demo Day, Julia deletes them all with one line in the SQL Editor: `delete from public.invites where is_demo;` (their profiles and check-ins go with them). Real testers' invites are never `is_demo`.
 
 ## 5. Ask Me First
 Stop and ask before any of these:
@@ -83,4 +85,5 @@ Stop and ask before any of these:
 ## 6. Rules From Real Mistakes
 - **Tests never touch real data.** *Nov 17: a new test wrote fake invites, profiles and check-ins into the real `data/cyclesync-db.json`.* Every test that saves data sets `CYCLESYNC_DB_FILE` to a temporary file **before** importing anything from `lib/` (use `await import(...)` inside `before()`). Don't remove the check in `lib/db-local.js` that refuses the real file during tests.
 - **Hidden means hidden.** *Nov 10: the "Set today as day 1?" prompt showed on its own because a CSS `display: flex` rule overrode `hidden`.* Keep the global `[hidden] { display: none !important; }` rule in `styles.css`, show and hide things only with `hidden`, and add a browser-check step for any new prompt that should start hidden.
-- **A new invite link always replaces the old saved one.** *Nov 19: after an invite was revoked, a phone kept the old account and showed "Could not reach the server" with the new link.* A `?code=` in the URL always wins over the saved code, and a refused invite must show its own clear message, never a network error.
+- **A new invite link always replaces the old saved one.** *Nov 19: after an invite was revoked, a phone kept the old account and showed "Could not reach the server" with the new link.* A `?code=` in the URL always wins over the saved code (a demo copy included), and a refused invite must show its own clear message, never a network error.
+- **Never put a real person's name in the repo or on the Product Page.** *Dec 1: an outside tester was named on the Product Page and had to be changed to "a friend".* Testers, friends and podmates are nicknames (`tester-3`) or roles ("a friend", "a podmate"), in code, tests, invite labels, commits, docs, journals and `docs/index.html`. Julia, the owner, is the only exception (for example "Ask Julia" in the app).

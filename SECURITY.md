@@ -11,6 +11,7 @@
 | 5 | Spending caps and rate limits | Pass |
 | 6 | Dependencies | Pass |
 | 7 | Agent review: attack, then fix | Pass |
+| — | Build 5 demo path (open route, daily cap, demo data deletion) | See "Build 5: the demo path" below |
 
 Details and evidence for each are below.
 
@@ -86,7 +87,7 @@ Details and evidence for each are below.
 
   | Route | Saves data | Paid API | Limit |
   | --- | --- | --- | --- |
-  | `/api/checkin` | ✅ | ✅ OpenRouter | Save limit, then the AI limit (5 per 10 min, 20 per day per invite, 300 per day overall) |
+  | `/api/checkin` | ✅ | ✅ OpenRouter | Save limit, then the AI limit (5 per 10 min, 20 per day per invite, 300 per day overall; Build 5: 3 per day for a demo copy, 600 per day overall) |
   | `/api/onboarding` (POST) | ✅ | ❌ | Save limit |
   | `/api/response` | ✅ | ❌ | Save limit |
   | `/api/period` | ✅ | ❌ | Save limit |
@@ -138,3 +139,40 @@ Details and evidence for each are below.
   - Instant Rollback from `fcf70bd` to `e41f1de`: Vercel showed "Rolled back 57s ago".
   - Undone with Manage → Promote `fcf70bd`, which turned automatic assignment of production domains back on (a rollback turns it off, so new pushes to `main` wouldn't go live until it's back on).
   - `fcf70bd` is Production Current again.
+
+## Build 5: the demo path (Dec 6, 2026)
+
+Strangers (Demo Day QR code, "someone else can complete the workflow unassisted") can now try CycleSync without a personal link.
+
+- **What it is:** with no saved code and no `?code=`, the app shows a welcome screen with "Try the demo". `POST /api/demo` gives that visitor their **own** fresh copy: a new invite with `is_demo = true`, a made-up "Demo profile", and 20 made-up check-ins from the past 4 weeks (`lib/demo.js`). The browser then uses that copy's code like a personal link. There's no shared demo account, so visitors never see each other's check-ins.
+- **The one open route:** `/api/demo` is the only route that works without an invite. It only creates a copy, and it never returns anyone's data. It checks the browser ID and date, refuses a browser ID that already has a setup (409, so an existing profile is never replaced), and saves only the hash of the new code.
+- **Limits:**
+
+  | Limit | Value | Where |
+  | --- | --- | --- |
+  | New demo copies | 150 per 24 hours, app-wide → 429 "The demo is full for today" | `create_demo_copy()` (lock + count, one transaction); `createDemoCopy()` locally |
+  | AI check-ins per demo copy | 3 per day (real testers: 20) → 429 "The demo allows 3 check-ins a day" | `take_ai_slot()` |
+  | AI check-ins, whole app | **600 per day** (raised from 300). Over it: no AI call; the rule-based coach's card instead, same output checks, saved as `limit-fallback` | `take_ai_slot()` + `lib/pipeline.js` |
+  | Everything else | Same as real testers: 5 AI check-ins per 10 min, 30/100 saves, the $2 OpenRouter cap | unchanged |
+
+  - Worst case: 150 × 3 = 450 demo AI calls a day, which leaves at least 150 of the 600 for real testers. Even past 600, nobody sees an error: everyone gets the rule-based card until the 24-hour window moves on.
+  - Cost at the limit: 600 Haiku check-ins at about $0.0003 each ≈ $0.18/day. The $2 OpenRouter cap still stops anything unexpected.
+- **Safety:** demo check-ins go through the same pipeline. Safety rules run in code before any AI call, and the safety screen is the same.
+- **Isolation:** a demo copy is an ordinary invite, so the invite check, the 403 for another invite's data, and revoking all work the same way. `tests/demo.test.js` checks two visitors against each other on all 6 data routes, and a demo visitor against a real tester.
+- **Analytics:** a demo visit's events carry `demo: true` (registered by `public/analytics.js`). `cleanEvent()` lets `demo` through only with the value `true`, and real testers' events never have it. There's one new event, `demo_started`, with no properties. There's still no health data, and replay masking is the same (the new "Past 4 weeks" view is inside `ph-no-capture`).
+- **"Past 4 weeks" (`GET /api/history`, everyone):** read only, with the same invite check and the same 403 for another invite's data. It returns only `{ date, verdict, response }` for her own check-ins from the last 28 days. The AI never sees it.
+- **Database (Julia runs the SQL, section 4c of `supabase/schema.sql` + the updated `take_ai_slot`):** a new `invites.is_demo` column (default `false`, so every existing invite stays a real one) and `create_demo_copy()`. Execute is revoked from `public`, `anon` and `authenticated` and granted to `service_role` only. `npm run test:security` now also tries to run `create_demo_copy` with the publishable key and with no key.
+- **Deleting demo data after Demo Day:** one line, `delete from public.invites where is_demo;`. The demo profiles, check-ins, `ai_calls` and `write_calls` go with it (`on delete cascade`). Real testers' rows are untouched.
+- **If someone uses up the cap on purpose:** there's no per-IP limit, because that would mean storing something derived from visitors' IP addresses. A single SQL line in section 4c of `supabase/schema.sql` lets new demos start again right away.
+
+### Known limits
+
+- **A script could use up the 150 daily demo copies.** The reset line above fixes it in a minute.
+- **Past 600 AI check-ins in a day, cards come from the rule-based coach.** Nobody sees an error (fixed Dec 6; before, it was "CycleSync has reached its limit for today"), but those cards are the simpler rule-based ones, not the AI's. Her own limits (5 per 10 minutes; 20, or 3 for a demo, per day) still show their messages.
+- **Demo check-in answers are real input from strangers.** They're saved with the demo copy and sent to the AI like any check-in, as the privacy note says, and deleted with the demo data after Demo Day.
+
+### Checks
+
+- `npm test`: `tests/rate-limit.test.js` (600 a day overall → the `limit-fallback` card with no AI call, safety rules still first, her own limits still 429), `tests/demo.test.js` (profile, day 26 / luteal / period due, the 14/4/2 sample mix, separate copies, 403s, the 409 for an existing setup, the safety screen, the 3-per-day demo AI limit, revoking, the cap with 10 visitors at once, history), plus `tests/analytics.test.js` (demo tag only `true`, never on real testers) and `tests/db-supabase.test.js` (the `create_demo_copy` and history requests).
+- `npm run test:browser`: the welcome screen, "Try the demo", the label on every screen, check-in, card, safety screen, "Past 4 weeks", "Leave demo", a personal link winning over a demo, the cap message, and the PostHog events in the demo.
+- After the SQL is run and the branch is live: `npm run test:security` (now 46 attempts) and `npm run test:live` (7 data routes closed without an invite; `/api/demo` refuses bad input).

@@ -107,6 +107,60 @@ test('events tracked before PostHog loads are sent once it loads, still cleaned'
   assert.doesNotMatch(JSON.stringify(sent), HEALTH_WORDS);
 });
 
+// ---------- Demo copies (Build 5) ----------
+// A fake PostHog that also supports unregister, like the real one.
+function withUnregister(fake, registered) {
+  return { ...fake, unregister: (key) => { delete registered[key]; } };
+}
+
+test('demo visits: every event carries demo: true, and nothing about health', () => {
+  const { a, sent, config, fake } = loadAnalytics();
+  const registered = {};
+  const ph = withUnregister({ ...fake, register: (p) => { Object.assign(registered, p); fake.register(p); } }, registered);
+  config.loaded(ph);
+  a.setDemo(true);
+  a.track('demo_started', HEALTH);
+  a.track('checkin_completed', { workout_type: 'run', ...HEALTH });
+  const own = (e) => Object.fromEntries(Object.entries(e.properties).filter(([k]) => !['token', 'distinct_id'].includes(k)));
+  assert.deepEqual(sent.map((e) => [e.event, own(e)]), [
+    ['demo_started', { source: 'app', demo: true }],
+    ['checkin_completed', { source: 'app', demo: true, workout_type: 'run' }],
+  ]);
+  assert.doesNotMatch(JSON.stringify(sent), HEALTH_WORDS);
+});
+
+test('the demo tag is only ever true: any other value is removed, on every kind of event', () => {
+  const { config } = loadAnalytics();
+  for (const event of ['$pageview', '$autocapture', 'checkin_started', 'response_tapped']) {
+    for (const value of [false, 'true', 'luteal', 1, { energy: 2 }]) {
+      const out = plain(config.before_send({ event, properties: { demo: value } }));
+      assert.equal('demo' in out.properties, false, `${event} demo=${JSON.stringify(value)}`);
+    }
+    assert.equal(plain(config.before_send({ event, properties: { demo: true } })).properties.demo, true, event);
+  }
+});
+
+test('real testers: no demo property; "Leave demo" removes the tag', () => {
+  const registered = {};
+  const { a, config, fake } = loadAnalytics();
+  const ph = withUnregister({ ...fake, register: (p) => Object.assign(registered, p) }, registered);
+  config.loaded(ph);
+  assert.equal('demo' in registered, false, 'a real tester is never tagged');
+  a.setDemo(true);
+  assert.equal(registered.demo, true);
+  a.setDemo(false);
+  assert.equal('demo' in registered, false);
+});
+
+test('a demo copy reopened later is tagged as soon as PostHog loads (from invite.js)', () => {
+  const sandbox = { globalThis: {}, csInvite: { isDemo: () => true } };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(readFileSync(join(pub, 'analytics.js'), 'utf8'), sandbox);
+  const registered = {};
+  sandbox.csAnalytics.postHogConfig('https://us.i.posthog.com').loaded({ register: (p) => Object.assign(registered, p), unregister() {}, capture() {} });
+  assert.deepEqual(plain(registered), { source: 'app', demo: true });
+});
+
 test('PostHog settings: replay on, inputs masked, health screens blocked, no heatmaps or network list', () => {
   const { config } = loadAnalytics();
   assert.equal(config.api_host, 'https://us.i.posthog.com');
@@ -120,9 +174,9 @@ test('PostHog settings: replay on, inputs masked, health screens blocked, no hea
   assert.equal(config.enable_recording_console_log, false);
 });
 
-test('app.js only sends the four funnel events and science_opened, through analytics.js', () => {
+test('app.js only sends the four funnel events, science_opened and demo_started, through analytics.js', () => {
   const names = [...appJs.matchAll(/\btrack\('([a-z_]+)'/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(names)].sort(), ['checkin_completed', 'checkin_started', 'response_tapped', 'result_shown', 'science_opened']);
+  assert.deepEqual([...new Set(names)].sort(), ['checkin_completed', 'checkin_started', 'demo_started', 'response_tapped', 'result_shown', 'science_opened']);
   assert.doesNotMatch(appJs, /\bposthog\s*[.?[]/, 'app.js never talks to PostHog directly');
   // The properties passed are only workout_type and response.
   for (const [, props] of appJs.matchAll(/\btrack\('[a-z_]+',\s*\{([^}]*)\}/g)) {
@@ -140,7 +194,7 @@ test('science_opened carries only which screen (setup or home), nothing else', (
 });
 
 test('health screens, the safety screen and the card are hidden from replays (ph-no-capture)', () => {
-  const ids = ['onboarding-form', 'period-box', 'checkin-form', 'cycle-message', 'cycle-summary', 'cycle-form', 'screen-safety', 'result-body'];
+  const ids = ['onboarding-form', 'period-box', 'checkin-form', 'cycle-message', 'cycle-summary', 'cycle-form', 'screen-safety', 'result-body', 'history'];
   for (const id of ids) {
     const tag = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`));
     assert.ok(tag, `${id} exists`);

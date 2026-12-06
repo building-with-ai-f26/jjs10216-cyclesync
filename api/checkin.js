@@ -35,12 +35,13 @@ export async function POST(request) {
 }
 
 // Rate limits: AI check-ins (Plan.md B3-5): 5 per 10 minutes and 20 per day per
-// invite, 300 per day overall. Saves (lib/rate-limit.js): 30 per 10 minutes, 100 per day.
+// invite (3 for a demo copy). Over 600 per day overall, lib/pipeline.js shows
+// the rule-based coach's card instead (no message needed). Saves (lib/rate-limit.js): 30 per 10 minutes, 100 per day.
 export const RATE_LIMIT_MESSAGES = {
   ...WRITE_LIMIT_MESSAGES,
   per_10_min: "You've checked in a lot just now. Try again in a few minutes.",
   per_day: "You've reached today's check-in limit. Try again tomorrow.",
-  global_day: 'CycleSync has reached its limit for today. Please try again tomorrow.',
+  demo_day: 'The demo allows 3 check-ins a day. Thanks for trying CycleSync!',
 };
 
 function error(status, message) {

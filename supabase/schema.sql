@@ -23,7 +23,8 @@ create table if not exists public.invites (
   code_hash   text not null unique check (code_hash ~ '^[0-9a-f]{64}$'),
   label       text not null,
   created_at  timestamptz not null default now(),
-  revoked_at  timestamptz            -- set this to revoke a forwarded link
+  revoked_at  timestamptz,           -- set this to revoke a forwarded link
+  is_demo     boolean not null default false  -- a visitor's demo copy (section 4c), never a real tester
 );
 
 -- Onboarding answers for one anonymous browser ID, tied to the invite that created it.
@@ -42,7 +43,7 @@ create table if not exists public.checkins (
   user_id       uuid not null references public.profiles (user_id) on delete cascade,
   invite_id     uuid not null references public.invites (id) on delete cascade,
   checkin_date  date not null,
-  source        text not null,       -- ai / mock / mock-fallback / fallback / safety
+  source        text not null,       -- ai / mock / mock-fallback / limit-fallback / fallback / safety / sample (no check constraint)
   data          jsonb not null,
   response      text check (response in ('do_this', 'original_plan', 'something_else', 'rest')),
   responded_at  timestamptz,
@@ -91,8 +92,12 @@ grant select, insert, update, delete
 --   2. checks the invite exists and isn't revoked,
 --   3. counts recent AI calls,
 --   4. records a new call only if every limit allows it.
--- Returns 'ok', or why not: 'invalid_invite', 'per_10_min', 'per_day', 'global_day'.
--- Limits (Plan.md B3-5): 5 per 10 minutes and 20 per day per invite; 300 per day overall.
+-- Returns 'ok', or why not: 'invalid_invite', 'per_10_min', 'per_day',
+-- 'demo_day', 'global_day'.
+-- Limits (Plan.md B3-5): 5 per 10 minutes and 20 per day per invite; 600 per day overall
+-- (300 until Build 5). Over 600, the server shows the rule-based coach's card
+-- instead of calling the AI (lib/pipeline.js, source 'limit-fallback').
+-- A demo copy (is_demo, section 4c) gets 3 per day instead of 20 (Build 5).
 -- ============================================================
 
 create or replace function public.take_ai_slot(p_invite_id uuid)
@@ -105,13 +110,13 @@ declare
   recent_count int;
   day_count    int;
   global_count int;
+  demo         boolean;
 begin
   -- One AI check-in decision at a time, app-wide. Fine at friend-tester scale.
   perform pg_advisory_xact_lock(hashtext('cyclesync.take_ai_slot'));
 
-  if not exists (
-    select 1 from public.invites where id = p_invite_id and revoked_at is null
-  ) then
+  select is_demo into demo from public.invites where id = p_invite_id and revoked_at is null;
+  if not found then
     return 'invalid_invite';
   end if;
 
@@ -121,11 +126,12 @@ begin
 
   select count(*) into day_count from public.ai_calls
     where invite_id = p_invite_id and created_at > now() - interval '24 hours';
+  if demo and day_count >= 3 then return 'demo_day'; end if;
   if day_count >= 20 then return 'per_day'; end if;
 
   select count(*) into global_count from public.ai_calls
     where created_at > now() - interval '24 hours';
-  if global_count >= 300 then return 'global_day'; end if;
+  if global_count >= 600 then return 'global_day'; end if;
 
   insert into public.ai_calls (invite_id) values (p_invite_id);
   return 'ok';
@@ -174,6 +180,70 @@ begin
 end; $$;
 revoke execute on function public.take_write_slot(uuid, text) from public, anon, authenticated;
 grant  execute on function public.take_write_slot(uuid, text) to service_role;
+
+-- ============================================================
+-- 4c. Demo copies (Build 5): create_demo_copy(code_hash, user_id, profile, checkins)
+--
+-- "Try the demo" gives each visitor their OWN copy of a made-up sample
+-- profile: a new invite flagged is_demo, its profile and about 20 sample
+-- check-ins (built by lib/demo.js). Called only by the server (api/demo.js).
+-- In one transaction it:
+--   1. waits its turn (a lock, so many visitors at once are counted one by one),
+--   2. counts demo invites made in the last 24 hours: 150 or more → 'demo_full',
+--   3. refuses a browser ID that already has a profile → 'user_exists',
+--   4. adds the invite, the profile and the sample check-ins → 'ok'.
+-- Same rules as createDemoCopy() in lib/db-local.js.
+--
+-- Real invites are unchanged: is_demo defaults to false.
+-- Demo invites also get only 3 AI check-ins a day (take_ai_slot, section 4).
+-- ============================================================
+
+alter table public.invites add column if not exists is_demo boolean not null default false;
+create index if not exists invites_demo_idx on public.invites (created_at) where is_demo;
+
+create or replace function public.create_demo_copy(
+  p_code_hash text, p_user_id uuid, p_profile jsonb, p_checkins jsonb
+)
+returns text language plpgsql security invoker set search_path = '' as $$
+declare
+  new_invite uuid;
+begin
+  perform pg_advisory_xact_lock(hashtext('cyclesync.create_demo_copy'));
+  if (select count(*) from public.invites
+        where is_demo and created_at > now() - interval '24 hours') >= 150 then
+    return 'demo_full';
+  end if;
+  if exists (select 1 from public.profiles where user_id = p_user_id) then
+    return 'user_exists';
+  end if;
+
+  insert into public.invites (code_hash, label, is_demo)
+    values (p_code_hash, 'demo', true)
+    returning id into new_invite;
+  insert into public.profiles (user_id, invite_id, data)
+    values (p_user_id, new_invite, p_profile);
+  insert into public.checkins (user_id, invite_id, checkin_date, source, data, response, responded_at, created_at)
+    select p_user_id, new_invite, (c->>'date')::date, 'sample', c->'data',
+           c->>'response', (c->>'createdAt')::timestamptz, (c->>'createdAt')::timestamptz
+      from jsonb_array_elements(p_checkins) as c;
+  return 'ok';
+end; $$;
+
+revoke execute on function public.create_demo_copy(text, uuid, jsonb, jsonb) from public, anon, authenticated;
+grant  execute on function public.create_demo_copy(text, uuid, jsonb, jsonb) to service_role;
+
+-- After Demo Day: delete every demo copy and all its data in one line
+-- (profiles, check-ins, ai_calls and write_calls go with it: on delete cascade).
+-- Real testers' invites have is_demo = false and are not touched.
+--
+-- delete from public.invites where is_demo;
+--
+-- If someone uses up the daily demo cap on purpose, this lets new demos start
+-- again right away (it marks today's demo invites as made a day earlier; their
+-- copies keep working):
+--
+-- update public.invites set created_at = created_at - interval '1 day'
+--  where is_demo and created_at > now() - interval '24 hours';
 
 -- ============================================================
 -- 5. Quick self-check: run these lines on their own after the script.

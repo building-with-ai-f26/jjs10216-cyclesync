@@ -79,6 +79,8 @@ for (const withKey of [true, false]) {
   }
   results.push(await attempt(`${who}: run take_ai_slot`, '/rest/v1/rpc/take_ai_slot', { method: 'POST', body: { p_invite_id: NO_SUCH_ID }, withKey }));
   results.push(await attempt(`${who}: run take_write_slot`, '/rest/v1/rpc/take_write_slot', { method: 'POST', body: { p_invite_id: NO_SUCH_ID, p_route: 'checkin' }, withKey }));
+  // Build 5: making demo copies is the server's job only.
+  results.push(await attempt(`${who}: run create_demo_copy`, '/rest/v1/rpc/create_demo_copy', { method: 'POST', body: { p_code_hash: '0'.repeat(64), p_user_id: NO_SUCH_ID, p_profile: {}, p_checkins: [] }, withKey }));
 }
 
 let failed = 0;
