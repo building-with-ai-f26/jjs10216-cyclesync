@@ -240,9 +240,26 @@ async function submit() {
 }
 async function respond(value) {
   await js(`document.querySelector('#response-buttons [data-response="${value}"]').click()`);
-  await waitFor(() => isShown('response-saved'));
+  await waitFor(() => isShown('done-panel'));
   await sleep(150);
 }
+// The "You're set for today" panel, as she sees it.
+const panel = () => js(`const shown = (id) => document.getElementById(id).offsetParent !== null;
+  return { shown: shown('done-panel') && shown('done-actions'), heading: document.querySelector('#done-panel h2').textContent,
+    choice: document.getElementById('done-choice').textContent, warm: document.getElementById('done-warm').textContent,
+    period: shown('done-period') ? document.getElementById('done-period').textContent : null,
+    all: document.getElementById('done-panel').textContent.replace(/\\s+/g, ' ').trim(),
+    month: document.getElementById('done-month').textContent, redo: document.getElementById('done-redo').textContent,
+    links: shown('result-month') && shown('result-new') }`);
+// How each response button looks: solid (main green), plain (outline) or chosen (plum tint).
+const looks = () => js(`return [...document.querySelectorAll('#response-buttons button')].filter((b) => !b.hidden).map((b) => {
+  const bg = getComputedStyle(b).backgroundColor;
+  return b.textContent.replace('✓ ', '') + ':' + (bg === 'rgb(94, 115, 80)' ? 'solid' : bg === 'rgb(243, 232, 238)' ? 'chosen' : bg === 'rgb(255, 253, 249)' ? 'plain' : bg);
+}).join(' / ')`);
+const panelIs = async (choice, warm, period = null) => {
+  const p = await panel();
+  return p.shown && p.heading === "You're set for today" && p.choice === choice && p.warm === warm && p.period === period;
+};
 // Reads the temporary data file the test server writes to.
 function savedCheckin(id) {
   try {
@@ -396,6 +413,7 @@ try {
   check('only that one message (cramps were "my usual")', (await js(`return document.querySelectorAll('#safety-messages p').length`)) === 1);
   check('no recommendation card', !(await isShown('screen-result')));
   check('safety screen is hidden from PostHog replays', await js(`return document.getElementById('screen-safety').classList.contains('ph-no-capture')`));
+  check('no "You\'re set" panel on the safety screen', !(await panel()).shown && !(await isShown('done-actions')));
   await shot('4b-safety-heavy');
 
   // Update my cycle
@@ -492,22 +510,40 @@ try {
     const c = savedCheckin(id);
     return c.checkin.energy === 5 && c.recommendation.verdict === 'KEEP' && c.cycle.phase === 'follicular' && c.response === null && c.source === 'mock';
   })());
+  check('before she answers: "See your month →" and "Start a new check-in" under the card, no panel',
+    (await panel()).links && !(await panel()).shown && (await text('result-month')) === 'See your month →' && (await text('result-new')) === 'Start a new check-in');
+  check('before she answers: "Do this" is the solid main button, the others plain', (await looks()) === 'Do this:solid / Something else:plain / Rest:plain', await looks());
   await respond('do_this');
-  check('"Do this" on a KEEP walk or yoga → "Saved. Enjoy your session!"', (await text('response-saved')) === 'Saved. Enjoy your session!', await text('response-saved'));
+  check('once saved: the two links are hidden, the panel shows instead', !(await panel()).links && (await panel()).shown);
+  check('after "Do this": only her choice stands out', (await looks()) === 'Do this:chosen / Something else:plain / Rest:plain', await looks());
+  check('"Do this" → panel: the card\'s title + "Enjoy your session!" (walk or yoga)', await panelIs('Keep your walk or yoga', 'Enjoy your session!'), JSON.stringify(await panel()));
+  check('panel: "Saved to your month.", "Come back tomorrow morning…", "See your month" and "Redo today\'s check-in"', await (async () => {
+    const p = await panel();
+    return p.all.includes('Saved to your month.') && p.all.endsWith('Come back tomorrow morning for your next check-in.') && p.month === 'See your month' && p.redo === "Redo today's check-in";
+  })(), JSON.stringify(await panel()));
+  check('panel: no period line on day 10 (no prompt today)', (await panel()).period === null);
+  check('panel: no "Saved." line any more, no colons', !(await panel()).all.includes('Saved.') && !(await panel()).all.includes(':'));
+  check('panel sits right under the response buttons; card and buttons still visible',
+    await js(`const b = document.getElementById('response-buttons'); return document.getElementById('done-panel').getBoundingClientRect().top >= b.getBoundingClientRect().bottom && b.offsetParent !== null && document.getElementById('result-headline').offsetParent !== null`));
+  check('"See your month" is a main button', await js(`return document.getElementById('done-month').classList.contains('btn')`));
+  check('panel text is hidden from PostHog; its two buttons stay trackable', await js(`return !!document.getElementById('done-panel').closest('.ph-no-capture') && !document.getElementById('done-month').closest('.ph-no-capture') && !document.getElementById('done-redo').closest('.ph-no-capture')`));
   check('card says who wrote it: "From CycleSync\'s built-in coach" (mock AI here)', (await isShown('result-author')) && (await text('result-author')) === "From CycleSync's built-in coach", await text('result-author'));
   check('response saved on the same check-in ID', savedCheckin(id).response === 'do_this');
   const filled = () => js(`return [...document.querySelectorAll('#response-buttons button')].filter((b) => b.classList.contains('chosen') && getComputedStyle(b).backgroundColor === 'rgb(243, 232, 238)').map((b) => b.textContent).join(',')`);
   check('the tapped button ("Do this") is marked chosen (plum tint + ✓)', (await filled()) === 'Do this', await filled());
   await respond('rest');
-  check('changing to "Rest" updates it: "Saved. Enjoy your rest day."', savedCheckin(id).response === 'rest' && (await text('response-saved')) === 'Saved. Enjoy your rest day.', await text('response-saved'));
+  check('changing to "Rest" updates the panel: "A rest day", "Enjoy your rest day."', savedCheckin(id).response === 'rest' && (await panelIs('A rest day', 'Enjoy your rest day.')), JSON.stringify(await panel()));
   check('now "Rest" is the chosen one', (await filled()) === 'Rest', await filled());
+  check('after switching to "Rest": "Do this" is plain now, only "Rest" stands out', (await looks()) === 'Do this:plain / Something else:plain / Rest:chosen', await looks());
   await respond('something_else');
-  check('"Something else" → "Saved. Have a good one!"', (await text('response-saved')) === 'Saved. Have a good one!', await text('response-saved'));
-  check('no colons in any "Saved" line', !(await text('response-saved')).includes(':'));
+  check('"Something else" → "Something else today", "Have a good one!"', await panelIs('Something else today', 'Have a good one!'), JSON.stringify(await panel()));
 
   console.log('\n— Low-energy day: tempo run, energy 2, poor sleep —');
-  await click('result-new');
-  check('"Start a new check-in" → a fresh check-in', (await isShown('screen-checkin')) && (await visibleStep()) === 'workout', await visibleStep());
+  await click('done-redo');
+  check('"Redo today\'s check-in" → a fresh check-in', (await isShown('screen-checkin')) && (await visibleStep()) === 'workout', await visibleStep());
+  check('…and the card area is back to its starting look (links, no panel, nothing chosen)',
+    (await js(`return !document.getElementById('response-buttons').classList.contains('answered') && !document.querySelector('#response-buttons .chosen')`)) && !(await panel()).shown
+      && (await js(`return !document.getElementById('result-month').hidden && !document.getElementById('result-new').hidden`)));
   await tap('workoutType', 'run');
   await js(`document.getElementById('runAmount').value = '5'; document.getElementById('runAmount').dispatchEvent(new Event('input', { bubbles: true }))`);
   await tap('runUnit', 'miles');
@@ -520,17 +556,20 @@ try {
   check('headline "Easy 3 miles instead of your 5-mile tempo run"', (await text('result-headline')) === 'Easy 3 miles instead of your 5-mile tempo run', await text('result-headline'));
   check('"5-mile" can\'t break across lines', (await js(`return [...document.querySelectorAll('#result-headline .nowrap')].map((s) => s.textContent).join(',')`)) === '5-mile');
   check('a tip shows', await isShown('result-tip'));
+  check('the next card starts with the starting look: "Do this" solid, others plain, links shown',
+    (await looks()) === 'Do this:solid / Original plan:plain / Something else:plain / Rest:plain' && (await panel()).links && !(await panel()).shown, await looks());
   check('ADJUST card: all four buttons, including "Original plan"', (await visibleButtons()) === 'Do this / Original plan / Something else / Rest', await visibleButtons());
   const adjRows = await rows();
   check('ADJUST card: "Do this", then "Original plan", then "Something else" + "Rest" on the same bottom row', adjRows[0] < adjRows[1] && adjRows[1] < adjRows[2] && adjRows[2] === adjRows[3], JSON.stringify(adjRows));
   await shot('8-card-low-energy');
   await respond('original_plan');
-  check('"Original plan" → names the planned workout: "Saved. Enjoy your run!"', (await text('response-saved')) === 'Saved. Enjoy your run!', await text('response-saved'));
+  check('"Original plan" → "Your planned run", "Enjoy your run!"', await panelIs('Your planned run', 'Enjoy your run!'), JSON.stringify(await panel()));
+  check('after "Original plan": "Do this" is plain, only "Original plan" stands out', (await looks()) === 'Do this:plain / Original plan:chosen / Something else:plain / Rest:plain', await looks());
   await respond('do_this');
-  check('"Do this" on an ADJUST card (easier run) → "Saved. Enjoy your run!"', (await text('response-saved')) === 'Saved. Enjoy your run!', await text('response-saved'));
+  check('changing to "Do this" on an ADJUST card → the card\'s title, "Enjoy your run!"', await panelIs('Easy 3 miles instead of your 5-mile tempo run', 'Enjoy your run!'), JSON.stringify(await panel()));
 
   console.log('\n— Cramps, "No, it\'s my usual" passes through —');
-  await click('result-new');
+  await click('done-redo');
   await tap('workoutType', 'walk_yoga');
   await tap('energy', '3');
   await tap('sleep', 'ok');
@@ -542,11 +581,12 @@ try {
   check('usual cramps → recommendation card, no doctor message', (await isShown('screen-result')) && !(await isShown('screen-safety')));
   check('gentle option, not "Keep"', (await text('result-verdict')) === 'Adjust', await text('result-verdict'));
   check('rest offered as an equal option', /or rest/.test(await text('result-prescription')), await text('result-prescription'));
-  check('no buttons were pre-selected from the last card', !(await js(`return !!document.querySelector('#response-buttons .chosen')`)) && !(await isShown('response-saved')));
+  check('no buttons were pre-selected, and no panel, before she answers this card', !(await js(`return !!document.querySelector('#response-buttons .chosen')`)) && !(await panel()).shown);
   await shot('9-card-cramps');
+  await respond('rest');
 
   console.log('\n— REST card: energy 1 —');
-  await click('result-new');
+  await click('done-redo');
   await tap('workoutType', 'strength');
   await tap('strengthFocus', 'full');
   await tap('strengthLoad', 'light');
@@ -567,7 +607,48 @@ try {
   await shot('9b-card-rest-375');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await respond('do_this');
-  check('"Do this" on a REST card → "Saved. Enjoy your rest day."', (await text('response-saved')) === 'Saved. Enjoy your rest day.', await text('response-saved'));
+  check('"Do this" on a REST card → its title, "Enjoy your rest day."', await panelIs('Rest day instead of your light full-body session', 'Enjoy your rest day.'), JSON.stringify(await panel()));
+
+  console.log('\n— SWAP card: run with usual cramps; the "You\'re set" panel —');
+  await click('done-redo');
+  await tap('workoutType', 'run');
+  await js(`document.getElementById('runAmount').value = '5'; document.getElementById('runAmount').dispatchEvent(new Event('input', { bubbles: true }))`);
+  await tap('runUnit', 'miles');
+  await tap('runKind', 'easy');
+  await tap('energy', '3');
+  await tap('sleep', 'ok');
+  await tap('symptoms', 'cramps');
+  await clickNext('symptoms');
+  await tap('crampsUnusual', 'no');
+  await submit();
+  check('verdict "Swap"', (await text('result-verdict')) === 'Swap', await text('result-verdict'));
+  const swapTitle = await text('result-headline');
+  await respond('do_this');
+  check('"Do this" on a SWAP card → its title, "Enjoy today\'s workout!"', await panelIs(swapTitle, "Enjoy today's workout!"), JSON.stringify(await panel()));
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+  await sleep(300);
+  check('375px: card, buttons and panel with no sideways scrolling', await js(`return document.documentElement.scrollWidth <= 375`));
+  await js(`document.getElementById('done-actions').scrollIntoView({ block: 'end' })`);
+  await shot('11a-panel-swap-do-this-375');
+  await respond('rest');
+  check('then "Rest" → "A rest day", "Enjoy your rest day."', await panelIs('A rest day', 'Enjoy your rest day.'), JSON.stringify(await panel()));
+  await js(`document.getElementById('done-actions').scrollIntoView({ block: 'end' })`);
+  await shot('11b-panel-rest-375');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  // Saving fails (no connection): no panel, only the existing error.
+  await js(`window.__realFetch = window.fetch; window.fetch = (url, opts) => String(url).includes('/api/response') ? Promise.reject(new TypeError('offline')) : window.__realFetch(url, opts)`);
+  await js(`document.querySelector('#response-buttons [data-response="something_else"]').click()`);
+  await waitFor(() => isShown('response-error'));
+  check('saving fails → no panel, the error says it wasn\'t saved', !(await panel()).shown && (await text('response-error')) === 'Could not save that. Please try again.', JSON.stringify(await panel()));
+  check('…and the two links are back under the card', (await panel()).links);
+  // Over the save limit (429): same, with the server's own message.
+  await js(`window.fetch = (url, opts) => String(url).includes('/api/response') ? Promise.resolve(new Response(JSON.stringify({ error: 'Too many changes for now. Please try again later.' }), { status: 429, headers: { 'content-type': 'application/json' } })) : window.__realFetch(url, opts)`);
+  await js(`document.querySelector('#response-buttons [data-response="do_this"]').click()`);
+  await waitFor(async () => (await text('response-error')).startsWith('Too many'));
+  check('over the save limit → no panel, the limit message shows, links visible', !(await panel()).shown && (await panel()).links && (await text('response-error')) === 'Too many changes for now. Please try again later.', await text('response-error'));
+  await js(`window.fetch = window.__realFetch`);
+  await respond('rest');
+  check('a later save that works brings the panel back and hides the links', (await panelIs('A rest day', 'Enjoy your rest day.')) && !(await panel()).links && !(await isShown('response-error')));
 
   // ===== 3. Late period =====
   console.log('\n— Day 37 of a 28-day cycle (late) —');
@@ -634,9 +715,9 @@ try {
     check('card shows "Day 4" only (no phase)', (await text('result-context')) === 'Day 4', await text('result-context'));
     check('…with the same one-line explanation', await isShown('result-no-phase'));
     if (contraception === 'yes') await shot('10b-card-no-phase');
-    await click('result-month');
+    await click('tab-month');
     await waitFor(() => js(`return !!${cell(iso(0))}`));
-    check('"See your month →" opens the calendar', await isShown('screen-month'));
+    check('"Your month" tab opens the calendar', await isShown('screen-month'));
     check('no dashed "Expected" circle anywhere, and "Expected" not in the key',
       (await js(`return document.querySelectorAll('#month-grid .cal-est').length`)) === 0 && !(await isShown('key-expected')) && !(await isShown('month-later')) && (await keyText()) === 'Followed · Changed · Rested · Period');
     check('"Period started" dot is still there (her own date)', (await cellInfo(iso(-3)))?.period);
@@ -799,6 +880,33 @@ try {
   await cdp('Fetch.disable');
   delete eventHandlers['Fetch.requestPaused'];
 
+
+  // ===== 6b1. Contraception on a "due" day: no period line in the panel =====
+  console.log('\n— Hormonal contraception, day 26 of 28: no period line in the panel —');
+  const pillDue = '57575757-5757-4575-8575-575757575757';
+  await makeUser(pillDue, { ...BASE_PROFILE, contraception: 'yes', lastPeriodStart: iso(-25) });
+  await openAs(pillDue);
+  await tap('workoutType', 'walk_yoga');
+  await tap('energy', '4');
+  await tap('sleep', 'good');
+  await tap('symptoms', 'none');
+  await submit();
+  await respond('do_this');
+  check('panel shows, with no period estimate (contraception rule)', (await panel()).shown && (await panel()).period === null && !(await panel()).all.includes('period'), JSON.stringify(await panel()));
+
+  console.log('\n— Saving fails on a fresh card (first tap) —');
+  await click('done-redo');
+  await tap('workoutType', 'walk_yoga');
+  await tap('energy', '4');
+  await tap('sleep', 'good');
+  await tap('symptoms', 'none');
+  await submit();
+  await js(`window.realFetch = window.fetch; window.fetch = (url, opts) => String(url).includes('/api/response') ? Promise.reject(new TypeError('offline')) : realFetch(url, opts)`);
+  await js(`document.querySelector('#response-buttons [data-response="do_this"]').click()`);
+  await waitFor(() => isShown('response-error'));
+  check('first tap not saved → no panel, links still there, nothing chosen, "Do this" still solid',
+    !(await panel()).shown && (await panel()).links && (await looks()) === 'Do this:solid / Something else:plain / Rest:plain', await looks());
+  await js(`window.fetch = window.realFetch`);
 
   // ===== 6b2. A real tester's month with only a few check-ins =====
   // Seeded straight into the temporary data file (past days can't be sent
@@ -969,14 +1077,15 @@ try {
   check('card context: "Day 26 · est. luteal"', (await text('result-context')) === 'Day 26 · est. luteal', await text('result-context'));
   await shot('demo-2-card');
   await respond('do_this');
-  check('demo "Do this" on a KEEP run → "Saved. Enjoy your run!"', (await text('response-saved')) === 'Saved. Enjoy your run!', await text('response-saved'));
+  check('demo "Do this" on a KEEP run → its title, "Enjoy your run!", and the period line (day 26 of 28)',
+    await panelIs('Keep your 5-mile tempo run', 'Enjoy your run!', 'Your period is due in about 3 days.'), JSON.stringify(await panel()));
   await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
   await sleep(300);
   check('375px: the card has no sideways scrolling', await js(`return document.documentElement.scrollWidth <= 375`));
   await shot('demo-2b-card-do-this-375');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  check('"See your month →" link under the card', (await isShown('result-month')) && (await text('result-month')) === 'See your month →');
-  await click('result-month');
+  check('"See your month" button in the panel', (await isShown('done-month')) && (await text('done-month')) === 'See your month' && !(await isShown('result-month')));
+  await click('done-month');
   await waitFor(async () => (await cellInfo(iso(0)))?.cls.includes('s-followed'));
   check('today\'s check-in shows right away: a Followed square, still outlined',
     (await cellInfo(iso(0)))?.cls.includes('today') && (await cellInfo(iso(0)))?.label === `Today, ${WEEKDAY} ${shortIso(iso(0))}. You planned a run and followed CycleSync's suggestion.`, JSON.stringify(await cellInfo(iso(0))));
@@ -985,7 +1094,7 @@ try {
     (await js(`return [...document.querySelectorAll('#month-takeaways li')].map((li) => li.textContent).join(' | ')`)).includes('You followed 15 of 21 recommendations.'));
   await click('tab-today');
   check('"Today" goes back to the card', await isShown('screen-result'));
-  await click('result-new');
+  await click('done-redo');
 
   // Safety rules work the same in the demo
   await tap('workoutType', 'class');
@@ -1123,8 +1232,8 @@ try {
   // Every clickable element PostHog's click tracking can see (outside
   // ph-no-capture), across all screens. Nothing that shows health information.
   const trackable = await js(`return [...document.querySelectorAll('button, a, input, label, select, textarea')].filter((el) => !el.closest('.ph-no-capture')).map((el) => el.id || el.textContent.trim()).join(', ')`);
-  check('clicks are tracked only on: Leave demo, the two tabs, Try the demo, ← back, Edit my setup, Update my cycle, See your month, Start a new check-in',
-    trackable === 'leave-demo, tab-today, tab-month, try-demo, step-back, edit-setup, update-cycle, result-month, result-new', trackable);
+  check('clicks are tracked only on: Leave demo, the two tabs, Try the demo, ← back, Edit my setup, Update my cycle, the panel\'s two buttons, See your month →, Start a new check-in',
+    trackable === 'leave-demo, tab-today, tab-month, try-demo, step-back, edit-setup, update-cycle, done-month, done-redo, result-month, result-new', trackable);
   const healthOutside = await js(`return ['onboarding-form', 'context-text', 'cycle-message', 'period-box', 'checkin-form', 'cycle-summary', 'cycle-form', 'screen-safety', 'result-context', 'result-headline', 'result-prescription', 'result-reason', 'result-tip', 'response-buttons', 'month-body']
     .filter((id) => !document.getElementById(id).closest('.ph-no-capture')).join(', ')`);
   check('every health screen, the safety screen and the card are inside ph-no-capture', healthOutside === '', healthOutside);
@@ -1149,7 +1258,7 @@ try {
   const cardText = await js(`return document.getElementById('screen-result').textContent`);
   await respond('rest');
   // Then one that ends on the safety screen
-  await click('result-new');
+  await click('done-redo');
   await tap('workoutType', 'strength');
   await tap('strengthFocus', 'lower');
   await tap('strengthLoad', 'heavy');
@@ -1175,7 +1284,7 @@ try {
     'checkin_completed {"source":"app","workout_type":"run"}',
     'result_shown {"source":"app","workout_type":"run"}',
     'response_tapped {"source":"app","workout_type":"run","response":"rest"}',
-    '$autocapture {"source":"app","$el_text":"Start a new check-in"}',
+    '$autocapture {"source":"app","$el_text":"Redo today\'s check-in"}',
     'checkin_started {"source":"app"}',
     'checkin_completed {"source":"app","workout_type":"strength"}',
     'result_shown {"source":"app","workout_type":"strength"}',
@@ -1208,7 +1317,7 @@ try {
   await submit();
   const demoCard = await js(`return document.getElementById('screen-result').textContent`);
   await respond('something_else');
-  await click('result-month');
+  await click('done-month');
   await waitFor(() => js(`return __ph.sent.some((e) => e.event === 'month_viewed')`));
   await sleep(200);
   const demoSent = await js(`return __ph.sent`);
@@ -1221,7 +1330,7 @@ try {
     'checkin_completed {"source":"app","demo":true,"workout_type":"walk_yoga"}',
     'result_shown {"source":"app","demo":true,"workout_type":"walk_yoga"}',
     'response_tapped {"source":"app","demo":true,"workout_type":"walk_yoga","response":"something_else"}',
-    '$autocapture {"source":"app","demo":true,"$el_text":"See your month →"}',
+    '$autocapture {"source":"app","demo":true,"$el_text":"See your month"}',
     'month_viewed {"source":"app","demo":true}',
   ];
   check('demo: demo_started, then every event tagged demo: true, with only workout_type / response; month_viewed has nothing',

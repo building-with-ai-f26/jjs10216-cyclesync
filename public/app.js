@@ -761,8 +761,9 @@ $('safety-back').addEventListener('click', () => {
 const VERDICT_LABELS = { KEEP: 'Keep', ADJUST: 'Adjust', SWAP: 'Swap', REST: 'Rest' };
 let currentCheckinId = null;
 let currentWorkoutType = null; // run / strength / class / walk_yoga, for analytics
-let currentWorkout = null; // the planned workout, for the "Saved." line
-let currentVerdict = null; // the card's verdict, for the "Saved." line
+let currentWorkout = null; // the planned workout, for the "You're set" panel
+let currentVerdict = null; // the card's verdict, for the "You're set" panel
+let currentHeadline = ''; // the card's title, for the "You're set" panel
 
 // The planned workout in a few words: "run", "spin class", "strength session"...
 const WORKOUT_NAMES = { run: 'run', strength: 'strength session', walk_yoga: 'session' }; // walk or yoga → "Enjoy your session!"
@@ -770,22 +771,63 @@ const CLASS_NAMES = { spin: 'spin class', hiit: 'HIIT class', pilates: 'pilates 
 function workoutName(w) {
   return w?.type === 'class' ? CLASS_NAMES[w.classType] : WORKOUT_NAMES[w?.type];
 }
+// For "Your planned …": walk or yoga by its full name.
+const PLANNED_NAMES = { run: 'run', strength: 'strength session', class: 'class', walk_yoga: 'walk or yoga' };
 
-// The line after she taps a response (Build 5).
+// The warm line after she taps a response.
 // "Do this" names the recommended workout when the app knows it: KEEP and
 // ADJUST keep her planned workout (ADJUST is an easier version of it), REST is
 // a rest day. A SWAP's new workout is only in the card's text, and the safe
 // fallback card has no verdict, so those say "today's workout".
-function savedLine(response) {
+function warmLine(response) {
   const planned = workoutName(currentWorkout);
   if (response === 'do_this') {
-    if (currentVerdict === 'REST') return 'Saved. Enjoy your rest day.';
-    if ((currentVerdict === 'KEEP' || currentVerdict === 'ADJUST') && planned) return `Saved. Enjoy your ${planned}!`;
-    return "Saved. Enjoy today's workout!";
+    if (currentVerdict === 'REST') return 'Enjoy your rest day.';
+    if ((currentVerdict === 'KEEP' || currentVerdict === 'ADJUST') && planned) return `Enjoy your ${planned}!`;
+    return "Enjoy today's workout!";
   }
-  if (response === 'original_plan') return planned ? `Saved. Enjoy your ${planned}!` : "Saved. Enjoy today's workout!";
-  if (response === 'something_else') return 'Saved. Have a good one!';
-  return 'Saved. Enjoy your rest day.';
+  if (response === 'original_plan') return planned ? `Enjoy your ${planned}!` : "Enjoy today's workout!";
+  if (response === 'something_else') return 'Have a good one!';
+  return 'Enjoy your rest day.';
+}
+
+// What she chose, in a few words.
+function choiceLine(response) {
+  if (response === 'do_this') return currentHeadline;
+  if (response === 'original_plan') return `Your planned ${PLANNED_NAMES[currentWorkout?.type] ?? 'workout'}`;
+  if (response === 'something_else') return 'Something else today';
+  return 'A rest day';
+}
+
+// The period estimate, only on days the "Has your period started?" prompt
+// would show (even if she tapped "Not yet"), and only when there's an
+// estimate: never with hormonal contraception, "prefer not to say", or late.
+function periodLine() {
+  if (!cycle || !(cycle.periodDue || cycle.periodLate)) return '';
+  const n = cycle.daysUntilPeriod;
+  if (n === 0) return 'Your period may be due today.';
+  if (n === 1) return 'Your period is due tomorrow.';
+  if (n > 1) return `Your period is due in about ${n} days.`;
+  return '';
+}
+
+function showDonePanel(response) {
+  $('done-choice').textContent = choiceLine(response);
+  $('done-warm').textContent = warmLine(response);
+  const period = periodLine();
+  $('done-period').textContent = period;
+  $('done-period').hidden = !period;
+  $('done-panel').hidden = false;
+  $('done-actions').hidden = false;
+  $('result-month').hidden = true;
+  $('result-new').hidden = true;
+}
+// No saved answer to show (a new card, or saving failed): the two links instead.
+function hideDonePanel() {
+  $('done-panel').hidden = true;
+  $('done-actions').hidden = true;
+  $('result-month').hidden = false;
+  $('result-new').hidden = false;
 }
 
 const AUTHOR_LINES = { ai: 'Written by AI · safety rules checked first', coach: "From CycleSync's built-in coach" };
@@ -807,6 +849,7 @@ function setNoBreakHyphens(el, text) {
 function showResult({ checkinId, recommendation: rec, cycle: c, author }) {
   currentCheckinId = checkinId;
   currentVerdict = rec.verdict ?? null;
+  currentHeadline = rec.headline ?? '';
   $('result-author').textContent = AUTHOR_LINES[author] ?? '';
   $('result-author').hidden = !AUTHOR_LINES[author];
   $('result-context').textContent = c.phase ? `Day ${c.cycleDay} · est. ${c.phase}` : `Day ${c.cycleDay}`;
@@ -830,7 +873,8 @@ function showResult({ checkinId, recommendation: rec, cycle: c, author }) {
       || (b.dataset.response === 'rest' && rec.verdict === 'REST');
   }
   $('response-buttons').dataset.verdict = rec.verdict ?? '';
-  $('response-saved').hidden = true;
+  $('response-buttons').classList.remove('answered');
+  hideDonePanel();
   $('response-error').hidden = true;
   showScreen('result');
 }
@@ -848,10 +892,13 @@ $('response-buttons').addEventListener('click', async (event) => {
     });
     if (!ok) throw Object.assign(new Error(data.error), { overLimit: status === 429 });
     for (const b of buttons) b.classList.toggle('chosen', b === button);
-    $('response-saved').textContent = savedLine(button.dataset.response);
-    $('response-saved').hidden = false;
+    // Once she has picked, only her choice stands out ("Do this" turns plain too).
+    $('response-buttons').classList.add('answered');
+    showDonePanel(button.dataset.response);
     track('response_tapped', { workout_type: currentWorkoutType, response: button.dataset.response });
   } catch (err) {
+    // Not saved: no "You're set" panel, only the error.
+    hideDonePanel();
     $('response-error').textContent = err.overLimit ? err.message : 'Could not save that. Please try again.';
     $('response-error').hidden = false;
   } finally {
@@ -860,13 +907,23 @@ $('response-buttons').addEventListener('click', async (event) => {
   }
 });
 
-$('result-new').addEventListener('click', () => {
+// "Start a new check-in" (before an answer) and "Redo today's check-in" (in
+// the panel) do the same: a fresh check-in; the next card starts with the
+// starting look (showResult resets the buttons and the panel).
+function startOver() {
   currentCheckinId = null;
+  for (const b of document.querySelectorAll('#response-buttons button')) b.classList.remove('chosen');
+  $('response-buttons').classList.remove('answered');
+  $('response-error').hidden = true;
+  hideDonePanel();
   resetCheckin();
   showScreen('checkin');
-});
+}
+$('result-new').addEventListener('click', startOver);
+$('done-redo').addEventListener('click', startOver);
 
 $('result-month').addEventListener('click', () => openMonth());
+$('done-month').addEventListener('click', () => openMonth());
 
 // ---------- Tabs and "Your month" (Build 5) ----------
 $('tab-today').addEventListener('click', () => showScreen(lastTodayScreen));

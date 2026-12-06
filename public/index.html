@@ -390,9 +390,26 @@
           <button type="button" class="btn btn-secondary" data-response="something_else">Something else</button>
           <button type="button" class="btn btn-secondary" data-response="rest">Rest</button>
         </div>
-        <p id="response-saved" class="saved-msg" role="status" hidden></p>
         <p id="response-error" class="error" role="alert" hidden></p>
+        <!-- "You're set for today": shown only once her answer is saved. The
+             text can include the card's title and her period estimate, so it
+             stays inside ph-no-capture; its two buttons (no health information)
+             sit just outside, as the bottom of the same panel, so their clicks
+             are tracked like the two links they replace. -->
+        <div id="done-panel" class="done-panel" role="status" hidden>
+          <h2>You're set for today</h2>
+          <p id="done-choice" class="done-choice"></p>
+          <p id="done-warm"></p>
+          <p class="done-small">Saved to your month.</p>
+          <p id="done-period" class="done-small" hidden></p>
+          <p class="done-small">Come back tomorrow morning for your next check-in.</p>
+        </div>
       </div>
+      <div id="done-actions" class="done-actions" hidden>
+        <button type="button" id="done-month" class="btn">See your month</button>
+        <button type="button" id="done-redo" class="link-btn link-quiet">Redo today's check-in</button>
+      </div>
+      <!-- Before she answers: the two links, as always. Hidden once the panel shows. -->
       <button type="button" id="result-month" class="link-btn">See your month →</button>
       <button type="button" id="result-new" class="link-btn link-quiet">Start a new check-in</button>
     </section>
