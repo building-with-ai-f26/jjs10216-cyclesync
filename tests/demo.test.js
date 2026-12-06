@@ -276,10 +276,12 @@ test('history: the demo month, one entry per day, only date, verdict, response a
     assert.ok(['run', 'strength', 'class', 'walk_yoga'].includes(day.workout));
   }
   assert.deepEqual(body.takeaways, [
-    `20 check-ins since ${new Date(`${body.start}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}.`,
+    'Both your rest days came just before or at the start of your period.',
     'You followed 14 of 20 recommendations.',
-    'Both your rest days were in the week before or the start of your period.',
+    `20 check-ins since ${new Date(`${body.start}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}.`,
   ]);
+  assert.equal(body.calendar.find((d) => d.date === body.periodStart).sentence.endsWith('You planned a class and took a rest day. Your period started.'), true);
+  assert.equal(body.lastWeek.length, 5, 'the demo has 5 check-ins in the last 7 days');
   assert.doesNotMatch(JSON.stringify(body), /cramps|energy|symptoms|sleep|headline|luteal|menstrual|soreness/);
 
   // Today's check-in shows up; two on one day → only the latest counts.

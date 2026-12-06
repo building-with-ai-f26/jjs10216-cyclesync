@@ -58,6 +58,7 @@ function showScreen(name) {
   else $('tab-month').removeAttribute('aria-current');
   if (TODAY_SCREENS.includes(name)) $('tab-today').setAttribute('aria-current', 'page');
   else $('tab-today').removeAttribute('aria-current');
+  $('demo-note').hidden = !(isDemo && TODAY_SCREENS.includes(name) && !demoNoteClosed());
   window.scrollTo(0, 0);
 }
 
@@ -117,6 +118,7 @@ function showInviteScreen(deadLink) {
   $('welcome').hidden = deadLink;
   $('invite-dead').hidden = !deadLink;
   $('demo-bar').hidden = true;
+  isDemo = false;
   showScreen('invite');
 }
 
@@ -162,6 +164,8 @@ $('try-demo').addEventListener('click', async () => {
 // The demo copy stays in the database until all demo data is deleted.
 $('leave-demo').addEventListener('click', () => {
   globalThis.csInvite?.clear();
+  isDemo = false;
+  demoNoteClosedThisVisit = false;
   window.csAnalytics?.setDemo(false);
   userId = newUserId();
   profile = null;
@@ -172,10 +176,25 @@ $('leave-demo').addEventListener('click', () => {
   showInviteScreen(false);
 });
 
-function showDemoBar(isDemo) {
-  $('demo-bar').hidden = !isDemo;
-  window.csAnalytics?.setDemo(isDemo);
+let isDemo = false;
+function showDemoBar(demo) {
+  isDemo = demo;
+  $('demo-bar').hidden = !demo;
+  window.csAnalytics?.setDemo(demo);
 }
+
+// The demo's first-visit note: closed once → closed for this demo copy (each
+// copy has its own browser ID).
+const demoNoteKey = () => `cyclesync.demoNoteClosed.${userId}`;
+let demoNoteClosedThisVisit = false; // covers blocked storage
+function demoNoteClosed() {
+  try { return demoNoteClosedThisVisit || localStorage.getItem(demoNoteKey()) === '1'; } catch { return demoNoteClosedThisVisit; }
+}
+$('demo-note-close').addEventListener('click', () => {
+  demoNoteClosedThisVisit = true;
+  try { localStorage.setItem(demoNoteKey(), '1'); } catch {}
+  $('demo-note').hidden = true;
+});
 
 // The message for an error caught around an API call. "Could not reach the
 // server" only when the request never got an answer.
@@ -805,9 +824,12 @@ function showResult({ checkinId, recommendation: rec, cycle: c, author }) {
   for (const b of document.querySelectorAll('#response-buttons button')) {
     b.disabled = false;
     b.classList.remove('chosen');
-    // On a KEEP card the recommendation IS the original plan, so that button is hidden.
-    b.hidden = b.dataset.response === 'original_plan' && rec.verdict === 'KEEP';
+    // On a KEEP card the recommendation IS the original plan, and on a REST
+    // card it IS rest, so the duplicate button is hidden.
+    b.hidden = (b.dataset.response === 'original_plan' && rec.verdict === 'KEEP')
+      || (b.dataset.response === 'rest' && rec.verdict === 'REST');
   }
+  $('response-buttons').dataset.verdict = rec.verdict ?? '';
   $('response-saved').hidden = true;
   $('response-error').hidden = true;
   showScreen('result');
@@ -853,17 +875,8 @@ $('tab-month').addEventListener('click', () => openMonth());
 // A calendar of her check-ins and period dates, plus short takeaways. Everything
 // comes from GET /api/history (computed in code by lib/month.js), fetched fresh
 // each time the tab opens, so today's check-in shows as soon as it's done.
-const WORKOUTS = {
-  run: ['🏃‍♀️', 'Run'], strength: ['🏋️‍♀️', 'Strength'], class: ['🚴‍♀️', 'Class'], walk_yoga: ['🧘‍♀️', 'Walk or yoga'],
-};
-// [mark, CSS class, words]. Checked in with no button tapped → "Checked in".
-const MARKS = {
-  do_this: ['✓', 'm-followed', 'Followed it'],
-  original_plan: ['↩', 'm-kept', 'Kept plan'],
-  something_else: ['⇄', 'm-else', 'Something else'],
-  rest: ['☾', 'm-rest', 'Rested'],
-  none: ['•', 'm-checked', 'Checked in'],
-};
+// One signal per day: the square's fill says what she did (followed, changed,
+// rested); the details sentence comes from the server too.
 const DEFAULT_DETAIL = 'Tap a day for details.';
 
 async function openMonth() {
@@ -887,62 +900,42 @@ function shortDate(iso) {
 }
 
 function renderMonth(view) {
-  const byDate = new Map(view.days.map((c) => [c.date, c]));
   $('month-range').textContent = `${shortDate(view.start)} – ${shortDate(view.end)}`;
-  const cells = [];
-  for (let date = view.start; date <= view.end; date = addDays(date, 1)) {
-    const c = byDate.get(date);
-    const words = [];
+  const cells = view.calendar.map((d) => {
     const cell = document.createElement('button');
     cell.type = 'button';
-    cell.className = 'cal-day';
-    cell.dataset.date = date;
-    if (date === view.today) { cell.classList.add('today'); words.push('Today'); }
-    if (date > view.today) cell.classList.add('future');
+    cell.className = `cal-day${d.status ? ` s-${d.status}` : ''}`;
+    cell.dataset.date = d.date;
+    if (d.date === view.today) cell.classList.add('today');
+    if (d.date > view.today) cell.classList.add('future');
 
-    const day = Number(date.slice(8));
     const num = document.createElement('span');
     num.className = 'cal-date';
-    num.textContent = day === 1 || date === view.start ? shortDate(date) : String(day);
-    if (date === view.nextPeriodEst) { num.classList.add('cal-est'); words.push('Next period (est.)'); }
+    num.textContent = Number(d.date.slice(8)) === 1 || d.date === view.start ? shortDate(d.date) : String(Number(d.date.slice(8)));
+    if (d.expected) num.classList.add('cal-est'); // dashed circle around the date
     cell.append(num);
-    if (date === view.periodStart) {
-      // A plum bar under the date (not a circle, so it never looks like "Rested").
-      num.classList.add('cal-start');
-      const bar = document.createElement('span');
-      bar.className = 'cal-bar';
-      bar.setAttribute('aria-hidden', 'true');
-      cell.append(bar);
-      words.push('Period started');
-    }
+    // Small marks, all aria-hidden: the sentence says it in words.
+    const mark = (cls) => {
+      const m = document.createElement('span');
+      m.className = cls;
+      m.setAttribute('aria-hidden', 'true');
+      cell.append(m);
+    };
+    if (d.period) mark('cal-period'); // dot under the date
+    if (d.status === 'rested') mark('cal-moon');
 
-    if (c) {
-      const [emoji, workoutWords] = WORKOUTS[c.workout] ?? ['', 'Workout'];
-      const icon = document.createElement('span');
-      icon.className = 'cal-icon';
-      icon.setAttribute('aria-hidden', 'true');
-      icon.textContent = emoji;
-      const [mark, cls, markWords] = MARKS[c.response] ?? MARKS.none;
-      const badge = document.createElement('span');
-      badge.className = `cal-mark ${cls}`;
-      badge.setAttribute('aria-hidden', 'true');
-      badge.textContent = mark;
-      cell.append(icon, badge);
-      words.unshift(workoutWords, markWords);
-    }
-    const detail = `${friendlyDate(date)}${words.length ? ` · ${words.join(' · ')}` : ''}`;
-    cell.setAttribute('aria-label', detail);
+    cell.setAttribute('aria-label', d.sentence);
     cell.addEventListener('click', () => {
       for (const other of $('month-grid').children) other.classList.toggle('picked', other === cell);
-      $('month-detail').textContent = detail;
+      $('month-detail').textContent = d.sentence;
     });
-    cells.push(cell);
-  }
+    return cell;
+  });
   $('month-grid').replaceChildren(...cells);
   $('month-detail').textContent = DEFAULT_DETAIL;
 
   // Hidden whenever the app hides the phase today (lib/month.js decides).
-  $('legend-est').hidden = !view.nextPeriodEst;
+  $('key-expected').hidden = !view.nextPeriodEst;
   $('month-later').hidden = !view.nextPeriodLater;
   $('month-later').textContent = view.nextPeriodLater ? `Next period est. ${shortDate(view.nextPeriodLater)}.` : '';
 
@@ -953,11 +946,13 @@ function renderMonth(view) {
   }));
   $('month-takeaways').hidden = view.takeaways.length === 0;
   $('month-empty').hidden = view.enough;
-}
 
-function addDays(iso, n) {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+  $('month-week-list').replaceChildren(...view.lastWeek.map((t) => {
+    const li = document.createElement('li');
+    li.textContent = t;
+    return li;
+  }));
+  $('month-week').hidden = view.lastWeek.length === 0;
 }
 
 // ---------- "The science behind CycleSync" (setup and home screens) ----------
