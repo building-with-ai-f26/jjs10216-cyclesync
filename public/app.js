@@ -140,7 +140,12 @@ $('try-demo').addEventListener('click', async () => {
       button.hidden = true;
       return;
     }
-    if (!ok) throw new Error(data.error);
+    if (!ok) {
+      // The server's own message (e.g. "The demo isn't available right now...").
+      $('demo-error').textContent = data.error || 'Something went wrong. Please try again.';
+      $('demo-error').hidden = false;
+      return;
+    }
     globalThis.csInvite?.setDemo(data.code);
     window.csAnalytics?.setDemo(true);
     track('demo_started');
@@ -332,25 +337,49 @@ async function savePeriodStart(date) {
 
 // ---------- "Has your period started?" ----------
 // Only shown when her period is due or late. Never during her period.
+// "Not yet" hides it for the rest of today only (saved in this browser for
+// this browser ID); it comes back tomorrow if she still hasn't logged it.
+const notYetKey = () => `cyclesync.periodNotYet.${userId}`;
+function notYetToday() {
+  try { return localStorage.getItem(notYetKey()) === todayLocal(); } catch { return notYetThisVisit; }
+}
+let notYetThisVisit = false; // covers blocked storage
+
+// The estimate comes from the server's cycle math (daysUntilPeriod), which is
+// null whenever the app hides the phase: hormonal contraception, "prefer not
+// to say", or a late period. Then no estimate is shown.
+function periodPromptText() {
+  if (cycle.periodLate) return 'Your period might be late. Has it started?';
+  const n = cycle.daysUntilPeriod;
+  if (n === 0) return 'Your period may be due today. Has it started?';
+  if (n === 1) return 'Your period is due tomorrow. Has it started?';
+  if (n > 1) return `Your period is due in about ${n} days. Has it started?`;
+  return 'Your period may be due. Has it started?';
+}
+
 function renderPeriodBox() {
-  $('period-box').hidden = !(cycle.periodDue || cycle.periodLate);
-  $('period-prompt').textContent = cycle.periodLate
-    ? 'Your period might be late. Has it started?'
-    : 'Your period may be due. Has it started?';
+  $('period-box').hidden = !(cycle.periodDue || cycle.periodLate) || notYetToday();
+  $('period-prompt').textContent = periodPromptText();
   $('period-confirm').hidden = true;
-  $('period-start').hidden = false;
+  $('period-answers').hidden = false;
   $('period-error').hidden = true;
 }
 
+$('period-not-yet').addEventListener('click', () => {
+  notYetThisVisit = true;
+  try { localStorage.setItem(notYetKey(), todayLocal()); } catch {}
+  $('period-box').hidden = true;
+});
+
 $('period-start').addEventListener('click', () => {
   $('period-confirm-text').textContent = `You're on day ${cycle.cycleDay}. Start a new cycle from today?`;
-  $('period-start').hidden = true;
+  $('period-answers').hidden = true;
   $('period-confirm').hidden = false;
 });
 
 $('period-cancel').addEventListener('click', () => {
   $('period-confirm').hidden = true;
-  $('period-start').hidden = false;
+  $('period-answers').hidden = false;
 });
 
 $('period-yes').addEventListener('click', async () => {
@@ -661,6 +690,7 @@ checkinForm.addEventListener('submit', async (event) => {
   button.disabled = true;
   const checkin = readCheckin();
   currentWorkoutType = checkin.workout.type;
+  currentWorkout = checkin.workout;
   track('checkin_completed', { workout_type: currentWorkoutType });
 
   try {
@@ -710,14 +740,36 @@ $('safety-back').addEventListener('click', () => {
 
 // ---------- Recommendation card ----------
 const VERDICT_LABELS = { KEEP: 'Keep', ADJUST: 'Adjust', SWAP: 'Swap', REST: 'Rest' };
-const RESPONSE_SAVED = {
-  do_this: 'Saved: doing this. Have a good one!',
-  original_plan: 'Saved: sticking with your original plan.',
-  something_else: 'Saved: doing something else today.',
-  rest: 'Saved: resting today. Enjoy it.',
-};
 let currentCheckinId = null;
 let currentWorkoutType = null; // run / strength / class / walk_yoga, for analytics
+let currentWorkout = null; // the planned workout, for the "Saved." line
+let currentVerdict = null; // the card's verdict, for the "Saved." line
+
+// The planned workout in a few words: "run", "spin class", "strength session"...
+const WORKOUT_NAMES = { run: 'run', strength: 'strength session', walk_yoga: 'session' }; // walk or yoga → "Enjoy your session!"
+const CLASS_NAMES = { spin: 'spin class', hiit: 'HIIT class', pilates: 'pilates class', barre: 'barre class', other: 'class' };
+function workoutName(w) {
+  return w?.type === 'class' ? CLASS_NAMES[w.classType] : WORKOUT_NAMES[w?.type];
+}
+
+// The line after she taps a response (Build 5).
+// "Do this" names the recommended workout when the app knows it: KEEP and
+// ADJUST keep her planned workout (ADJUST is an easier version of it), REST is
+// a rest day. A SWAP's new workout is only in the card's text, and the safe
+// fallback card has no verdict, so those say "today's workout".
+function savedLine(response) {
+  const planned = workoutName(currentWorkout);
+  if (response === 'do_this') {
+    if (currentVerdict === 'REST') return 'Saved. Enjoy your rest day.';
+    if ((currentVerdict === 'KEEP' || currentVerdict === 'ADJUST') && planned) return `Saved. Enjoy your ${planned}!`;
+    return "Saved. Enjoy today's workout!";
+  }
+  if (response === 'original_plan') return planned ? `Saved. Enjoy your ${planned}!` : "Saved. Enjoy today's workout!";
+  if (response === 'something_else') return 'Saved. Have a good one!';
+  return 'Saved. Enjoy your rest day.';
+}
+
+const AUTHOR_LINES = { ai: 'Written by AI · safety rules checked first', coach: "From CycleSync's built-in coach" };
 
 // Put text in an element, keeping hyphenated words ("5-mile") on one line.
 function setNoBreakHyphens(el, text) {
@@ -733,8 +785,11 @@ function setNoBreakHyphens(el, text) {
 // Fills the card from the server's answer. Text only (textContent, never HTML).
 // If the AI's answer failed the checks twice, the server sends the safe
 // fallback: no verdict, just the message as the headline.
-function showResult({ checkinId, recommendation: rec, cycle: c }) {
+function showResult({ checkinId, recommendation: rec, cycle: c, author }) {
   currentCheckinId = checkinId;
+  currentVerdict = rec.verdict ?? null;
+  $('result-author').textContent = AUTHOR_LINES[author] ?? '';
+  $('result-author').hidden = !AUTHOR_LINES[author];
   $('result-context').textContent = c.phase ? `Day ${c.cycleDay} · est. ${c.phase}` : `Day ${c.cycleDay}`;
   $('result-no-phase').hidden = !usesHormonal();
   document.querySelector('.rec-card').classList.toggle('rec-rest', rec.verdict === 'REST');
@@ -771,7 +826,7 @@ $('response-buttons').addEventListener('click', async (event) => {
     });
     if (!ok) throw Object.assign(new Error(data.error), { overLimit: status === 429 });
     for (const b of buttons) b.classList.toggle('chosen', b === button);
-    $('response-saved').textContent = RESPONSE_SAVED[button.dataset.response];
+    $('response-saved').textContent = savedLine(button.dataset.response);
     $('response-saved').hidden = false;
     track('response_tapped', { workout_type: currentWorkoutType, response: button.dataset.response });
   } catch (err) {
@@ -849,9 +904,17 @@ function renderMonth(view) {
     const num = document.createElement('span');
     num.className = 'cal-date';
     num.textContent = day === 1 || date === view.start ? shortDate(date) : String(day);
-    if (date === view.periodStart) { num.classList.add('cal-start'); words.push('Period started'); }
     if (date === view.nextPeriodEst) { num.classList.add('cal-est'); words.push('Next period (est.)'); }
     cell.append(num);
+    if (date === view.periodStart) {
+      // A plum bar under the date (not a circle, so it never looks like "Rested").
+      num.classList.add('cal-start');
+      const bar = document.createElement('span');
+      bar.className = 'cal-bar';
+      bar.setAttribute('aria-hidden', 'true');
+      cell.append(bar);
+      words.push('Period started');
+    }
 
     if (c) {
       const [emoji, workoutWords] = WORKOUTS[c.workout] ?? ['', 'Workout'];

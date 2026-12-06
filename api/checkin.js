@@ -2,7 +2,8 @@
 // Needs a valid invite code (lib/invites.js). Checks the answers, then runs the full pipeline (lib/pipeline.js):
 // safety screen → context → AI → output checks (retry once → fallback) → save.
 //   - A safety rule fires → { ok, checkinId, safety: [{ rule, message }] }. The AI never runs.
-//   - Otherwise           → { ok, checkinId, recommendation, cycle: { cycleDay, phase } }
+//   - Otherwise           → { ok, checkinId, recommendation, cycle: { cycleDay, phase }, author }
+//     (author: 'ai' when the AI wrote the card, 'coach' for the built-in coach)
 //   - Over the rate limit → 429 { error }. Nothing saved, no AI call.
 //     (Over the save limit, a safety message still shows; it just isn't saved.)
 import { readJson } from '../lib/request.js';

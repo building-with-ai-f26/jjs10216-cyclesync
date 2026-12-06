@@ -467,13 +467,17 @@ try {
     return c.checkin.energy === 5 && c.recommendation.verdict === 'KEEP' && c.cycle.phase === 'follicular' && c.response === null && c.source === 'mock';
   })());
   await respond('do_this');
-  check('"Do this" → "Saved: doing this. Have a good one!"', (await text('response-saved')) === 'Saved: doing this. Have a good one!', await text('response-saved'));
+  check('"Do this" on a KEEP walk or yoga → "Saved. Enjoy your session!"', (await text('response-saved')) === 'Saved. Enjoy your session!', await text('response-saved'));
+  check('card says who wrote it: "From CycleSync\'s built-in coach" (mock AI here)', (await isShown('result-author')) && (await text('result-author')) === "From CycleSync's built-in coach", await text('result-author'));
   check('response saved on the same check-in ID', savedCheckin(id).response === 'do_this');
   const filled = () => js(`return [...document.querySelectorAll('#response-buttons button')].filter((b) => b.classList.contains('chosen') && getComputedStyle(b).backgroundColor === 'rgb(243, 232, 238)').map((b) => b.textContent).join(',')`);
   check('the tapped button ("Do this") is marked chosen (plum tint + ✓)', (await filled()) === 'Do this', await filled());
   await respond('rest');
-  check('changing to "Rest" updates it', savedCheckin(id).response === 'rest' && (await text('response-saved')) === 'Saved: resting today. Enjoy it.');
+  check('changing to "Rest" updates it: "Saved. Enjoy your rest day."', savedCheckin(id).response === 'rest' && (await text('response-saved')) === 'Saved. Enjoy your rest day.', await text('response-saved'));
   check('now "Rest" is the chosen one', (await filled()) === 'Rest', await filled());
+  await respond('something_else');
+  check('"Something else" → "Saved. Have a good one!"', (await text('response-saved')) === 'Saved. Have a good one!', await text('response-saved'));
+  check('no colons in any "Saved" line', !(await text('response-saved')).includes(':'));
 
   console.log('\n— Low-energy day: tempo run, energy 2, poor sleep —');
   await click('result-new');
@@ -494,6 +498,10 @@ try {
   const adjRows = await rows();
   check('ADJUST card: "Do this", then "Original plan", then "Something else" + "Rest" on the same bottom row', adjRows[0] < adjRows[1] && adjRows[1] < adjRows[2] && adjRows[2] === adjRows[3], JSON.stringify(adjRows));
   await shot('8-card-low-energy');
+  await respond('original_plan');
+  check('"Original plan" → names the planned workout: "Saved. Enjoy your run!"', (await text('response-saved')) === 'Saved. Enjoy your run!', await text('response-saved'));
+  await respond('do_this');
+  check('"Do this" on an ADJUST card (easier run) → "Saved. Enjoy your run!"', (await text('response-saved')) === 'Saved. Enjoy your run!', await text('response-saved'));
 
   console.log('\n— Cramps, "No, it\'s my usual" passes through —');
   await click('result-new');
@@ -536,7 +544,27 @@ try {
   const due = '44444444-4444-4444-8444-444444444444';
   await makeUser(due, { ...BASE_PROFILE, lastPeriodStart: iso(-26) });
   await openAs(due);
-  check('"may be due" prompt shows', (await isShown('period-box')) && (await text('period-prompt')) === 'Your period may be due. Has it started?');
+  check('day 27 of 28: "Your period is due in about 2 days. Has it started?"', (await isShown('period-box')) && (await text('period-prompt')) === 'Your period is due in about 2 days. Has it started?', await text('period-prompt'));
+  check('"Yes, it started today" and "Not yet" side by side', (await isShown('period-start')) && (await isShown('period-not-yet'))
+    && (await js(`return document.getElementById('period-start').getBoundingClientRect().top === document.getElementById('period-not-yet').getBoundingClientRect().top`)));
+  check('both period buttons are at least 44px tall', await js(`return ['period-start', 'period-not-yet'].every((id) => document.getElementById(id).getBoundingClientRect().height >= 44)`));
+  await shot('10a-period-due');
+  await click('period-not-yet');
+  check('"Not yet" hides the prompt', !(await isShown('period-box')));
+  check('…and nothing was saved (still day 27)', (await text('context-text')).includes('Day 27'), await text('context-text'));
+  await cdp('Page.reload');
+  await waitFor(() => isShown('screen-checkin'));
+  check('…for the rest of today, even after a reload', !(await isShown('period-box')));
+  await js(`localStorage.setItem('cyclesync.periodNotYet.${due}', '${iso(-1)}')`); // as if she tapped it yesterday
+  await cdp('Page.reload');
+  await waitFor(() => isShown('screen-checkin'));
+  check('…and it comes back the next day if her period still isn\'t logged', await isShown('period-box'));
+
+  console.log('\n— Day 28 of 28 (due tomorrow) —');
+  const dueTomorrow = '44444444-5555-4444-8444-444444444444';
+  await makeUser(dueTomorrow, { ...BASE_PROFILE, lastPeriodStart: iso(-27) });
+  await openAs(dueTomorrow);
+  check('day 28 of 28: "Your period is due tomorrow. Has it started?"', (await text('period-prompt')) === 'Your period is due tomorrow. Has it started?', await text('period-prompt'));
 
   // ===== 5. Hormonal contraception / prefer not to say =====
   for (const [contraception, id] of [['yes', '55555555-5555-4555-8555-555555555555'], ['prefer_not_to_say', '66666666-6666-4666-8666-666666666666']]) {
@@ -633,6 +661,7 @@ try {
   check('every form field uses 16px+ text (no iPhone zoom)', smallText === '', smallText);
   await js(`document.querySelector('.science-slot[data-screen="setup"] summary').click()`);
   check('tapping it opens the four points', (await js(`return document.querySelectorAll('.science-slot[data-screen="setup"] details[open] .panel-body p').length`)) === 4);
+  check('…starting "Studies find your cycle phase has only a small effect"', (await js(`return document.querySelector('.science-slot[data-screen="setup"] .panel-body p').textContent`)).startsWith('Studies find your cycle phase has only a small effect on performance on average'));
   await shot('0b-setup-science');
   await js(`document.querySelector('.science-slot[data-screen="setup"] summary').click()`);
   await js(`const i = document.getElementById('lastPeriodStart'); i.value = '2026-11-01'; i.dispatchEvent(new Event('input', { bubbles: true }))`);
@@ -735,7 +764,7 @@ try {
     && readDb().profiles[demoUser] && Object.values(readDb().invites).find((i) => i.id === readDb().profiles[demoUser].inviteId)?.isDemo === true);
   check('"Demo profile · sample data" label shows', (await isShown('demo-bar')) && (await text('demo-bar')).startsWith('Demo profile · sample data'));
   check(`demo is on day 26, est. luteal`, (await text('context-text')) === `${WEEKDAY} · Day 26 · est. luteal`, await text('context-text'));
-  check('…so "Your period may be due" shows', (await isShown('period-box')) && (await text('period-prompt')) === 'Your period may be due. Has it started?');
+  check('…so "Your period is due in about 3 days" shows', (await isShown('period-box')) && (await text('period-prompt')) === 'Your period is due in about 3 days. Has it started?', await text('period-prompt'));
   check('"Leave demo" is at least 44px tall', await js(`return document.getElementById('leave-demo').getBoundingClientRect().height >= 44`));
   check('tabs show under the demo bar', (await isShown('tabs')) && (await js(`return document.getElementById('demo-bar').getBoundingClientRect().bottom <= document.getElementById('tabs').getBoundingClientRect().top`)));
   await shot('demo-1-home');
@@ -756,10 +785,23 @@ try {
     takeawaysText.length === 3 && /^20 check-ins since /.test(takeawaysText[0]) && takeawaysText[1] === 'You followed 14 of 20 recommendations.'
       && takeawaysText[2] === 'Both your rest days were in the week before or the start of your period.', JSON.stringify(takeawaysText));
   check('no empty-state line when there are enough check-ins', !(await isShown('month-empty')));
+  check('takeaways sit above the calendar, under the date range',
+    await js(`const r = (id) => document.getElementById(id).getBoundingClientRect(); return r('month-range').bottom <= r('month-takeaways').top && r('month-takeaways').bottom <= r('month-grid').top`));
+  check('"Tap a day for details." until a day is tapped', (await text('month-detail')) === 'Tap a day for details.');
+  check('"Period started" is a plum bar under the date, not a filled circle',
+    await js(`const c = ${cell(iso(-25))}; const bar = c.querySelector('.cal-bar'); const num = c.querySelector('.cal-date');
+      return !!bar && getComputedStyle(bar).backgroundColor === 'rgb(110, 58, 94)' && getComputedStyle(num).backgroundColor === 'rgba(0, 0, 0, 0)' && bar.getBoundingClientRect().top >= num.getBoundingClientRect().bottom - 1`));
+  check('…unlike "Rested", which is a round mark', await js(`return getComputedStyle(document.querySelector('.cal-mark.m-rest')).borderRadius === '9px'`));
+  check('legend shows the same plum bar for "Period started"', await js(`return [...document.querySelectorAll('#month-legend li')].some((li) => li.textContent.includes('Period started') && li.querySelector('.cal-bar'))`));
+  check('"Something else" mark: plum symbol with a plum ring on white (high contrast)',
+    await js(`const m = document.querySelector('.cal-mark.m-else'); const s = getComputedStyle(m); return s.color === 'rgb(110, 58, 94)' && s.backgroundColor === 'rgb(255, 253, 249)' && s.boxShadow.includes('110, 58, 94')`));
+  check('only today has an outline', await js(`return [...document.querySelectorAll('#month-grid .cal-day')].filter((c) => getComputedStyle(c).borderTopWidth === '2px').map((c) => c.dataset.date).join(',')`) === iso(0));
   await js(`${cell(iso(-25))}.click()`);
   await sleep(100);
   const detail = await text('month-detail');
   check('tap a day → its details in words', /^\w+, \w+ \d+ · Class · Rested · Period started$/.test(detail), detail);
+  check('the tapped day gets a light tint, not an outline',
+    await js(`const s = getComputedStyle(${cell(iso(-25))}); return s.backgroundColor === 'rgb(228, 235, 221)' && s.boxShadow === 'none' && s.borderTopWidth === '1px'`));
   await shot('demo-1b-month');
 
   // Phone width 375px: everything fits, nothing scrolls sideways
@@ -799,6 +841,12 @@ try {
   check('card context: "Day 26 · est. luteal"', (await text('result-context')) === 'Day 26 · est. luteal', await text('result-context'));
   await shot('demo-2-card');
   await respond('do_this');
+  check('demo "Do this" on a KEEP run → "Saved. Enjoy your run!"', (await text('response-saved')) === 'Saved. Enjoy your run!', await text('response-saved'));
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+  await sleep(300);
+  check('375px: the card has no sideways scrolling', await js(`return document.documentElement.scrollWidth <= 375`));
+  await shot('demo-2b-card-do-this-375');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   check('"See your month →" link under the card', (await isShown('result-month')) && (await text('result-month')) === 'See your month →');
   await click('result-month');
   await waitFor(async () => (await cellInfo(iso(0)))?.mark === '✓');
@@ -873,9 +921,11 @@ try {
   await sleep(150);
   const privacy = await text('privacy');
   check('it opens and covers what, AI, analytics, where, and deletion by Dec 31, 2026',
-    ['collected', 'OpenRouter', 'PostHog', 'Supabase', 'December 31, 2026', 'not medical advice'].every((w) => privacy.includes(w)), privacy.slice(0, 80));
-  check('…and the demo: made-up sample profile, marked as demo, deleted after Demo Day',
-    ['made-up sample profile', 'marked as demo', 'deleted after Demo Day'].every((w) => privacy.includes(w)));
+    ['CycleSync saves the answers from your setup', 'random ID tied to your personal link', 'OpenRouter. Your ID and link never do.', 'PostHog', 'Supabase database in the US', 'deleted by December 31, 2026', 'just message Julia'].every((w) => privacy.includes(w)), privacy.slice(0, 80));
+  check('…and the demo: your own copy of a made-up profile, marked as demo, deleted after Demo Day',
+    ['You get your own copy of a made-up profile', 'Demo visits are marked as demo in PostHog', 'every demo copy is deleted after Demo Day'].every((w) => privacy.includes(w)));
+  check('…in 7 short paragraphs, ending "CycleSync gives workout suggestions, not medical advice."',
+    (await js(`return document.querySelectorAll('#privacy .panel-body p').length`)) === 7 && (await js(`return document.querySelector('#privacy .panel-body p:last-child').textContent`)) === 'CycleSync gives workout suggestions, not medical advice.');
   await shot('privacy-note');
   await js(`document.querySelector('#privacy summary').click()`);
   const manifest = await fetch(`${BASE}/manifest.json`).then((r) => r.json());

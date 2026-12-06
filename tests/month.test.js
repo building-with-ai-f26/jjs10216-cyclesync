@@ -82,12 +82,24 @@ test('count and "You followed X of Y": safety-screen check-ins are not recommend
     days: [day(1, 'do_this'), day(2, 'do_this'), day(3, null, 'run', null), day(4, 'something_else'), day(5, null)],
   });
   assert.match(t[0], /^5 check-ins since Nov 8\.$/);
-  assert.equal(t[1], 'You followed 2 of 4 recommendations.');
+  assert.equal(t[1], 'You followed 2 of the 3 recommendations you answered.', 'only cards she tapped a response on count');
 });
 
-test('"You followed" is left out when she followed none (only true, encouraging lines)', () => {
+test('"You followed": every card answered → the short wording', () => {
+  const range = monthRange(natural(10), TODAY);
+  const t = takeaways({ range, periodStart: null, days: [day(1, 'do_this'), day(2, 'rest'), day(3, 'do_this'), day(4, null, 'run', null)] });
+  assert.equal(t[1], 'You followed 2 of 3 recommendations.', 'a safety-screen check-in has no card to answer');
+});
+
+test('"You followed" is left out when she followed none of the cards she answered', () => {
   const range = monthRange(natural(10), TODAY);
   const t = takeaways({ range, periodStart: null, days: [day(1, 'rest'), day(2, 'something_else'), day(3, 'original_plan')] });
+  assert.ok(t.every((x) => !x.startsWith('You followed')), t.join(' | '));
+});
+
+test('"You followed" is left out when she answered none of her cards', () => {
+  const range = monthRange(natural(10), TODAY);
+  const t = takeaways({ range, periodStart: null, days: [day(1, null), day(2, null), day(3, null)] });
   assert.ok(t.every((x) => !x.startsWith('You followed')), t.join(' | '));
 });
 

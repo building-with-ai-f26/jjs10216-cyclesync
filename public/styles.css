@@ -344,6 +344,8 @@ input:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
   font-weight: 600;
   cursor: pointer;
 }
+.period-btn-quiet { border-color: var(--line); color: var(--text); font-weight: 500; }
+#period-answers .period-btn { margin-top: 8px; }
 .period-confirm { margin-top: 8px; }
 .period-confirm-text { margin: 0 0 8px; font-weight: 600; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -456,7 +458,8 @@ input:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
 }
 .cal-day.future { background: transparent; border-style: dashed; }
 .cal-day.today { border: 2px solid var(--plum); }
-.cal-day.picked { box-shadow: inset 0 0 0 2px var(--sage); }
+/* The tapped day: a light tint. Only today gets an outline. */
+.cal-day.picked { background: var(--sage-tint); }
 .cal-day:focus-visible { outline: 2px solid var(--plum); outline-offset: 1px; }
 .cal-date {
   display: inline-flex;
@@ -470,7 +473,9 @@ input:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
   font-weight: 600;
   white-space: nowrap;
 }
-.cal-date.cal-start { background: var(--plum); color: #fff; }
+/* "Period started": a plum bar under the date, so it can't be mistaken for
+   the round "Rested" mark. */
+.cal-bar { display: block; width: 20px; height: 4px; margin: 1px auto 0; border-radius: 2px; background: var(--plum); }
 .cal-date.cal-est { border: 2px dashed var(--plum); color: var(--plum); }
 .cal-icon { font-size: 15px; line-height: 1.2; min-height: 18px; }
 .cal-mark {
@@ -486,7 +491,7 @@ input:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
 }
 .m-followed { background: var(--sage); color: #fff; }
 .m-kept { background: var(--sage-tint); color: #3E5233; box-shadow: inset 0 0 0 1px var(--line); }
-.m-else { background: var(--plum-mid); color: var(--plum); }
+.m-else { background: var(--card); color: var(--plum); box-shadow: inset 0 0 0 2px var(--plum); } /* plum on card: 8.6 */
 .m-rest { background: var(--plum); color: #fff; }
 .m-checked { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
 .month-detail { min-height: 24px; margin: 10px 0 8px; font-weight: 600; font-size: 15px; }
@@ -505,12 +510,13 @@ input:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
 .cal-legend .cal-legend-wide { grid-column: 1 / -1; gap: 4px; flex-wrap: wrap; }
 .cal-key { display: inline-block; width: 18px; height: 18px; border-radius: 9px; flex: none; }
 .cal-key-today { border-radius: 4px; border: 2px solid var(--plum); }
-.cal-key-start { background: var(--plum); }
+.cal-key-start { display: inline-flex; align-items: center; justify-content: center; }
+.cal-key-start .cal-bar { margin: 0; }
 .cal-key-est { border: 2px dashed var(--plum); }
 .month-later { margin: 12px 0 0; font-weight: 600; color: var(--plum); }
-.month-takeaways { margin: 16px 0 0; padding-left: 20px; }
+.month-takeaways { margin: 0 0 16px; padding-left: 20px; }
 .month-takeaways li + li { margin-top: 6px; }
-.month-empty { margin: 16px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--sage-tint); font-weight: 600; }
+.month-empty { margin: 0 0 16px; padding: 12px 14px; border-radius: 12px; background: var(--sage-tint); font-weight: 600; }
 #result-month { margin-top: 16px; }
 
 /* ---------- Recommendation card ---------- */
@@ -549,6 +555,7 @@ input:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
   font-size: 15px;
 }
 .rec-card.rec-rest .rec-tip { background: var(--card); }
+.rec-author { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
 
 /* Response buttons: one big "Do this", then the alternatives in a fixed spot.
    "Original plan" (full width, only when the card changes the plan) sits above

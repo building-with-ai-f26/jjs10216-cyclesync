@@ -255,3 +255,18 @@ test('the real rough-day answer that fell back (37-word reason) now passes the l
   assert.equal(ai.calls.length, 1);
   assert.equal((await getCheckin(out.checkinId)).source, 'ai'); // accepted on the first try
 });
+
+// ---------- Who wrote the card (Build 5) ----------
+test('author: "ai" only when the AI\'s answer passed the checks; the built-in coach otherwise', async () => {
+  const { runCheckin } = await import('../lib/pipeline.js');
+  const profile = { lastPeriodStart: '2026-11-01', cycleLength: 28, contraception: 'no', patterns: { energyLowerBeforePeriod: 'no', crampsAffectWorkouts: 'no' }, workoutDays: ['mon'], goal: 'feel_good' };
+  const checkin = { workout: { type: 'run', amount: 5, unit: 'miles', kind: 'easy' }, energy: 4, sleep: 'good', symptoms: ['none'], soreness: null };
+  const good = { verdict: 'KEEP', headline: 'Keep your 5-mile easy run', prescription: '5 miles easy (effort 4/10).', reason: 'You feel good and slept well.', extra_tip: '' };
+  const today = '2026-11-10';
+  const byAi = await runCheckin({ userId: crypto.randomUUID(), profile, checkin, today }, { ai: async () => ({ text: JSON.stringify(good), model: 'anthropic/claude-haiku-5.5', usage: {} }) });
+  assert.equal(byAi.author, 'ai');
+  const broken = await runCheckin({ userId: crypto.randomUUID(), profile, checkin, today }, { ai: async () => ({ text: 'not json', model: 'anthropic/claude-haiku-5.5', usage: {} }) });
+  assert.equal(broken.author, 'coach', 'the rule-based fallback card');
+  const mock = await runCheckin({ userId: crypto.randomUUID(), profile, checkin, today }, { ai: async () => ({ text: JSON.stringify(good), model: 'mock', usage: {} }) });
+  assert.equal(mock.author, 'coach', 'the free mock coach (no API key)');
+});
