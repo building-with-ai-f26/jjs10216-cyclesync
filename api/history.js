@@ -1,17 +1,19 @@
-// GET /api/history?userId=...&today=YYYY-MM-DD  → { days: [...] }
-// "Past 4 weeks" on the home screen (Build 5), for every tester and demo copy.
-// Read only. Same invite check as the other routes: one invite can never read
-// another invite's history (403).
+// GET /api/history?userId=...&today=YYYY-MM-DD
+// "Your month" tab (Build 5), for every tester and demo copy. Read only.
+// Same invite check as the other routes: one invite can never read another
+// invite's history (403).
 //
-// Each check-in comes back as { date, verdict, response } only: no answers,
-// symptoms or card text. The AI never sees this history.
+// Returns the calendar range, her last logged period start, the next
+// expected start (null when the app hides the phase today: hormonal
+// contraception, "prefer not to say", or a late period), short takeaways
+// computed in code (lib/month.js), and one entry per day with a check-in:
+// { date, verdict, response, workout } (workout = run / strength / class /
+// walk_yoga). No energy, sleep, symptoms or card text. The AI never sees this.
 import { getProfile, listCheckins } from '../lib/db.js';
 import { isValidUserId } from '../lib/profile.js';
 import { isValidToday } from '../lib/cycle.js';
-import { daysBefore } from '../lib/demo.js';
+import { monthRange, monthView } from '../lib/month.js';
 import { inviteFor, inviteRequired, otherInvite, ownsProfile } from '../lib/invites.js';
-
-export const HISTORY_DAYS = 28;
 
 export async function GET(request) {
   const invite = await inviteFor(request);
@@ -26,13 +28,8 @@ export async function GET(request) {
   if (!profile) return error(404, 'No onboarding answers saved yet.');
   if (!(await ownsProfile(profile, invite, userId))) return otherInvite();
 
-  // The 28 days ending today. Several check-ins on one day → the latest counts.
-  const since = daysBefore(today, HISTORY_DAYS - 1);
-  const latest = new Map();
-  for (const c of await listCheckins(userId, since)) {
-    if (c.date <= today) latest.set(c.date, c);
-  }
-  return Response.json({ since, today, days: [...latest.values()] });
+  const { start } = monthRange(profile, today);
+  return Response.json(monthView(profile, today, await listCheckins(userId, start)));
 }
 
 function error(status, message) {

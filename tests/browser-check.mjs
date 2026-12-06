@@ -12,7 +12,10 @@
 //   that the check-in and response are saved under one ID.
 // - Covers the demo (Build 5): the welcome screen, "Try the demo", the
 //   "Demo profile" label on every screen, a check-in, the safety screen,
-//   "Past 4 weeks", "Leave demo", the daily cap, and a personal link winning.
+//   "Leave demo", the daily cap, and a personal link winning.
+// - Covers the "Today" / "Your month" tabs (Build 5): the calendar, period
+//   markers, takeaways, the empty state, answers kept across a tab switch,
+//   the contraception rule, and the month screen at 375px wide.
 // - Covers analytics: with no PostHog key nothing loads; with a fake key, a
 //   fake PostHog (served by Chrome, nothing goes online) records every event
 //   the app would send, and the check confirms no health data is in them.
@@ -190,6 +193,14 @@ async function openAs(id, base = BASE, { viaLink = false } = {}) {
   }
   await waitFor(() => js(`return !document.getElementById('screen-checkin').hidden || !document.getElementById('screen-onboarding').hidden`));
 }
+// "Your month" helpers
+const openMonthTab = async () => {
+  await click('tab-month');
+  await waitFor(() => js(`return document.querySelectorAll('#month-grid .cal-day').length > 0 && document.getElementById('month-range').textContent !== ''`));
+  await sleep(100);
+};
+const cell = (date) => `document.querySelector('#month-grid .cal-day[data-date="${date}"]')`;
+const cellInfo = (date) => js(`const c = ${cell(date)}; return c ? { cls: c.className, date: c.querySelector('.cal-date').className, icon: c.querySelector('.cal-icon')?.textContent ?? '', mark: c.querySelector('.cal-mark')?.textContent ?? '', label: c.getAttribute('aria-label') } : null`);
 const visibleStep = () => js(`return [...document.querySelectorAll('.step')].filter((s) => !s.hidden).map((s) => s.dataset.step).join(',')`);
 const isShown = (id) => js(`const el = document.getElementById('${id}'); return !!el && el.offsetParent !== null`);
 const text = (id) => js(`return document.getElementById('${id}').textContent.trim()`);
@@ -254,10 +265,29 @@ try {
     (await js(`return [...document.querySelectorAll('#checkin-form .next-btn')].map((b) => b.type === 'submit' ? 'submit:' + b.textContent.trim() : b.textContent.trim()).filter((t) => t !== 'Next').join(',')`)) === 'submit:Get my recommendation');
   check('"Next" (step-continue) hidden on a question not answered yet', !(await isShown('step-continue')));
   check('science panel on the home screen, closed', await js(`const d = document.querySelector('.science-slot[data-screen="home"] details'); return !!d && !d.open && d.offsetParent !== null`));
-  await waitFor(() => isShown('history'));
-  check('"Past 4 weeks" shows for real testers: 28 squares, "No check-ins yet"',
-    (await js(`return document.querySelectorAll('#history-grid .sq').length`)) === 28 && (await text('history-summary')).startsWith('No check-ins yet'), await text('history-summary'));
   check('no "Demo profile" label for a real tester', !(await isShown('demo-bar')));
+  check('tabs show, "Today" selected', (await isShown('tabs')) && (await js(`return document.getElementById('tab-today').getAttribute('aria-current') === 'page' && !document.getElementById('tab-month').hasAttribute('aria-current')`)));
+  check('no grid on the home screen any more', (await js(`return document.getElementById('history') === null`)));
+
+  // "Your month" for a real tester with no check-ins yet (day 4 of 28)
+  await openMonthTab();
+  check('"Your month" tab → the calendar, tab selected', (await isShown('screen-month')) && (await js(`return document.getElementById('tab-month').getAttribute('aria-current') === 'page'`)));
+  check('weekday letters S M T W T F S across the top', (await js(`return [...document.querySelectorAll('.cal-head span')].map((s) => s.textContent).join('')`)) === 'SMTWTFS');
+  const firstDay = await js(`return document.querySelector('#month-grid .cal-day').dataset.date`);
+  check('starts on a Sunday, at least 4 weeks back', new Date(`${firstDay}T12:00:00`).getDay() === 0 && firstDay <= iso(-27), firstDay);
+  check('whole weeks only (a multiple of 7 days)', (await js(`return document.querySelectorAll('#month-grid .cal-day').length % 7`)) === 0);
+  const todayCell = await cellInfo(iso(0));
+  check('today is outlined', todayCell?.cls.includes('today'), todayCell?.cls);
+  check('"Period started" marked on her start date', (await cellInfo(iso(-3)))?.date.includes('cal-start'));
+  check('"Next period (est.)" marked 28 days after it, and in the legend', (await cellInfo(iso(25)))?.date.includes('cal-est') && (await isShown('legend-est')));
+  check('empty state: "Check in for a few days to see your month."', (await isShown('month-empty')) && !(await isShown('month-takeaways')) && (await text('month-empty')) === 'Check in for a few days to see your month.');
+  check('legend is always visible (not collapsed)', (await isShown('month-legend')) && (await js(`return document.getElementById('month-legend').closest('details') === null`)));
+  const legend = await js(`return [...document.querySelectorAll('#month-legend li')].filter((li) => !li.hidden).map((li) => li.textContent.replace(/\\s+/g, ' ').trim())`);
+  check('legend reads: ✓ Followed it, ↩ Kept plan, ⇄ Something else, ☾ Rested, • Checked in, Today, Period started, Next period (est.), workout icons',
+    JSON.stringify(legend.slice(0, 8)) === JSON.stringify(['✓Followed it', '↩Kept plan', '⇄Something else', '☾Rested', '•Checked in', 'Today', 'Period started', 'Next period (est.)']) && legend[8].includes('Walk or yoga'), JSON.stringify(legend));
+  await shot('1b-month-empty');
+  await click('tab-today');
+  check('"Today" tab → back to the check-in', (await isShown('screen-checkin')) && (await visibleStep()) === 'crampsFirst');
   // Tap targets ≥ 44px and form text ≥ 16px (iPhone Safari zooms in below 16px)
   const small = await js(`return [...document.querySelectorAll('#screen-checkin button, #screen-checkin .chip span, #screen-checkin input[type=number], summary')]
     .filter((el) => el.offsetParent !== null && el.getBoundingClientRect().height < 44).map((el) => el.id || el.textContent.trim().slice(0, 20)).join(', ')`);
@@ -268,9 +298,14 @@ try {
   await tap('crampsToday', 'yes');
   check('after the first answer: "Edit my setup" and "Update my cycle" are hidden', !(await isShown('edit-setup')) && !(await isShown('update-cycle')));
   check('after the first answer: the science panel is hidden', !(await isShown('home-science')));
-  check('after the first answer: "Past 4 weeks" is hidden', !(await isShown('history')));
   check('after the first answer: the usual-workout-day line is hidden', !(await isShown('workout-day')));
   check('"Yes" → asks if the cramps are unusual', (await visibleStep()) === 'crampsCheck', await visibleStep());
+  // Switching tabs in the middle of a check-in keeps her answers.
+  check('tabs still show during the check-in', await isShown('tabs'));
+  await openMonthTab();
+  await click('tab-today');
+  check('switching to "Your month" and back keeps her place and answers',
+    (await visibleStep()) === 'crampsCheck' && (await isChecked('crampsToday', 'yes')) && (await isChecked('symptoms', 'cramps')), await visibleStep());
   check('it asks the new cramps question with "Yes" / "No, it\'s my usual"',
     (await js(`const s = document.querySelector('[data-step="crampsCheck"]'); return s.querySelector('.step-q').textContent.trim() + ' | ' + [...s.querySelectorAll('.chip span')].map((x) => x.textContent).join(' / ')`)) === `Are these cramps worse than your usual, not helped by pain relief, or coming with fever or vomiting? | Yes / No, it's my usual`);
   await tap('crampsUnusual', 'no');
@@ -521,6 +556,14 @@ try {
     check('card shows "Day 4" only (no phase)', (await text('result-context')) === 'Day 4', await text('result-context'));
     check('…with the same one-line explanation', await isShown('result-no-phase'));
     if (contraception === 'yes') await shot('10b-card-no-phase');
+    await click('result-month');
+    await waitFor(() => js(`return !!${cell(iso(0))}`));
+    check('"See your month →" opens the calendar', await isShown('screen-month'));
+    check('no "Next period (est.)" marker anywhere, and none in the legend',
+      (await js(`return document.querySelectorAll('#month-grid .cal-est').length`)) === 0 && !(await isShown('legend-est')) && !(await isShown('month-later')));
+    check('"Period started" is still marked (her own date)', (await cellInfo(iso(-3)))?.date.includes('cal-start'));
+    check('today\'s check-in shows right away: 🧘‍♀️ with "Checked in" (no button tapped)',
+      (await cellInfo(iso(0)))?.mark === '•' && (await cellInfo(iso(0)))?.icon === '🧘‍♀️', JSON.stringify(await cellInfo(iso(0))));
     if (WEEKDAY !== 'Saturday') check('not a usual workout day → no workout-day line', !(await isShown('workout-day')));
     await makeUser(id, { ...BASE_PROFILE, contraception, lastPeriodStart: iso(-40), workoutDays: ['sat'] });
     await openAs(id);
@@ -564,7 +607,7 @@ try {
   await js(`localStorage.clear()`);
   await cdp('Page.reload');
   await waitFor(() => isShown('screen-invite'));
-  check('no invite code → the welcome screen, nothing else', (await isShown('welcome')) && !(await isShown('screen-onboarding')) && !(await isShown('screen-checkin')));
+  check('no invite code → the welcome screen, nothing else', (await isShown('welcome')) && !(await isShown('screen-onboarding')) && !(await isShown('screen-checkin')) && !(await isShown('tabs')));
   check('welcome: says what CycleSync does', (await text('welcome')).includes('20-second morning check-in. It tells you whether to keep, adjust, swap or rest today\'s workout, based on how you feel and your cycle.'));
   check('welcome: a big "Try the demo" button', (await text('try-demo')) === 'Try the demo' && (await js(`return document.getElementById('try-demo').getBoundingClientRect().height >= 52`)));
   check('welcome: "Have a personal link?" and the made-up sample profile line',
@@ -581,6 +624,7 @@ try {
   await cdp('Page.navigate', { url: `${BASE}/?code=${CODE}` });
   await waitFor(() => isShown('screen-onboarding'));
   check('a new visitor with her invite link sees onboarding', await isShown('screen-onboarding'));
+  check('no tabs during first-time setup', !(await isShown('tabs')));
   check('setup says "Your answers stay private."', await js(`return document.querySelector('#screen-onboarding .muted').textContent.includes('Your answers stay private.')`));
   await shot('0-setup');
   check('setup: empty date field shows "Tap to pick a date"', await js(`const p = document.querySelector('#screen-onboarding .date-placeholder'); return p.textContent === 'Tap to pick a date' && getComputedStyle(p).display !== 'none'`));
@@ -692,20 +736,50 @@ try {
   check('"Demo profile · sample data" label shows', (await isShown('demo-bar')) && (await text('demo-bar')).startsWith('Demo profile · sample data'));
   check(`demo is on day 26, est. luteal`, (await text('context-text')) === `${WEEKDAY} · Day 26 · est. luteal`, await text('context-text'));
   check('…so "Your period may be due" shows', (await isShown('period-box')) && (await text('period-prompt')) === 'Your period may be due. Has it started?');
-  await waitFor(() => isShown('history'));
-  check('"Past 4 weeks": 28 squares and the sample mix', (await js(`return document.querySelectorAll('#history-grid .sq').length`)) === 28
-    && (await text('history-summary')) === '20 check-ins: 14 did it, 4 original plan or something else, 2 rested.', await text('history-summary'));
-  check('…20 coloured squares, today outlined and still empty',
-    (await js(`return document.querySelectorAll('#history-grid .sq:not(.sq-empty)').length`)) === 20
-      && (await js(`return document.querySelector('#history-grid .sq:last-child').className`)) === 'sq sq-empty sq-today');
   check('"Leave demo" is at least 44px tall', await js(`return document.getElementById('leave-demo').getBoundingClientRect().height >= 44`));
+  check('tabs show under the demo bar', (await isShown('tabs')) && (await js(`return document.getElementById('demo-bar').getBoundingClientRect().bottom <= document.getElementById('tabs').getBoundingClientRect().top`)));
   await shot('demo-1-home');
+
+  // "Your month" in the demo: 20 sample check-ins, period markers, takeaways
+  await openMonthTab();
+  check('label shows on "Your month"', await isShown('demo-bar'));
+  check('20 days with a check-in, each with a workout icon and a mark',
+    (await js(`return [...document.querySelectorAll('#month-grid .cal-day')].filter((c) => c.querySelector('.cal-mark') && c.querySelector('.cal-icon').textContent).length`)) === 20);
+  const marks = await js(`return [...document.querySelectorAll('#month-grid .cal-mark')].map((m) => m.textContent).sort().join('')`);
+  check('marks: 14 ✓ Followed it, 4 ⇄ Something else, 2 ☾ Rested', marks === ['✓'.repeat(14), '⇄'.repeat(4), '☾'.repeat(2)].join('').split('').sort().join(''), marks);
+  check('today outlined, no check-in yet', (await cellInfo(iso(0)))?.cls.includes('today') && (await cellInfo(iso(0)))?.mark === '');
+  check('"Period started" 25 days ago, "Next period (est.)" in 3 days',
+    (await cellInfo(iso(-25)))?.date.includes('cal-start') && (await cellInfo(iso(3)))?.date.includes('cal-est'));
+  check('days after today are shown as upcoming', (await cellInfo(iso(1)))?.cls.includes('future'));
+  const takeawaysText = await js(`return [...document.querySelectorAll('#month-takeaways li')].map((li) => li.textContent)`);
+  check('3 takeaways: count, followed 14 of 20, both rest days near a period',
+    takeawaysText.length === 3 && /^20 check-ins since /.test(takeawaysText[0]) && takeawaysText[1] === 'You followed 14 of 20 recommendations.'
+      && takeawaysText[2] === 'Both your rest days were in the week before or the start of your period.', JSON.stringify(takeawaysText));
+  check('no empty-state line when there are enough check-ins', !(await isShown('month-empty')));
+  await js(`${cell(iso(-25))}.click()`);
+  await sleep(100);
+  const detail = await text('month-detail');
+  check('tap a day → its details in words', /^\w+, \w+ \d+ · Class · Rested · Period started$/.test(detail), detail);
+  await shot('demo-1b-month');
+
+  // Phone width 375px: everything fits, nothing scrolls sideways
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+  await sleep(300);
+  check('375px: no sideways scrolling', (await js(`return document.documentElement.scrollWidth <= 375`)), await js(`return document.documentElement.scrollWidth`));
+  check('375px: all 7 days of a week fit in one row', (await js(`const cs = [...document.querySelectorAll('#month-grid .cal-day')].slice(0, 7).map((c) => c.getBoundingClientRect().top); return cs.every((t) => t === cs[0])`)));
+  check('375px: dates and marks are not cut off', await js(`return [...document.querySelectorAll('#month-grid .cal-day')].every((c) => c.scrollWidth <= c.clientWidth + 1)`));
+  check('375px: legend words are readable (13px or more)', await js(`return parseFloat(getComputedStyle(document.querySelector('#month-legend li')).fontSize) >= 13`));
+  await shot('demo-1c-month-375');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await click('tab-today');
 
   await click('update-cycle');
   check('label shows on "Update my cycle"', (await isShown('screen-cycle')) && (await isShown('demo-bar')));
+  check('no tabs on "Update my cycle"', !(await isShown('tabs')));
   await click('cycle-cancel');
   await click('edit-setup');
   await waitFor(() => isShown('screen-onboarding'));
+  check('no tabs on setup', !(await isShown('tabs')));
   check('label shows on setup, filled with the sample profile',
     (await isShown('demo-bar')) && (await js(`return document.getElementById('cycleLength').value`)) === '28' && (await isChecked('goal', 'train_for_event')));
   await js(`document.querySelector('#onboarding-form button[type="submit"]').click()`);
@@ -725,9 +799,15 @@ try {
   check('card context: "Day 26 · est. luteal"', (await text('result-context')) === 'Day 26 · est. luteal', await text('result-context'));
   await shot('demo-2-card');
   await respond('do_this');
+  check('"See your month →" link under the card', (await isShown('result-month')) && (await text('result-month')) === 'See your month →');
+  await click('result-month');
+  await waitFor(async () => (await cellInfo(iso(0)))?.mark === '✓');
+  check('today\'s check-in shows right away: 🏃‍♀️ ✓ Followed it', (await cellInfo(iso(0)))?.icon === '🏃‍♀️' && (await cellInfo(iso(0)))?.label.includes('Run · Followed it'), JSON.stringify(await cellInfo(iso(0))));
+  check('takeaways update: 21 check-ins, followed 15 of 21',
+    (await js(`return [...document.querySelectorAll('#month-takeaways li')].map((li) => li.textContent).join(' | ')`)).includes('You followed 15 of 21 recommendations.'));
+  await click('tab-today');
+  check('"Today" goes back to the card', await isShown('screen-result'));
   await click('result-new');
-  await waitFor(async () => (await text('history-summary')).startsWith('21'));
-  check('"Past 4 weeks" now includes today', (await text('history-summary')) === '21 check-ins: 15 did it, 4 original plan or something else, 2 rested.', await text('history-summary'));
 
   // Safety rules work the same in the demo
   await tap('workoutType', 'class');
@@ -863,9 +943,9 @@ try {
   // Every clickable element PostHog's click tracking can see (outside
   // ph-no-capture), across all screens. Nothing that shows health information.
   const trackable = await js(`return [...document.querySelectorAll('button, a, input, label, select, textarea')].filter((el) => !el.closest('.ph-no-capture')).map((el) => el.id || el.textContent.trim()).join(', ')`);
-  check('clicks are tracked only on: Leave demo, Try the demo, ← back, Edit my setup, Update my cycle, Start a new check-in',
-    trackable === 'leave-demo, try-demo, step-back, edit-setup, update-cycle, result-new', trackable);
-  const healthOutside = await js(`return ['onboarding-form', 'context-text', 'cycle-message', 'period-box', 'checkin-form', 'cycle-summary', 'cycle-form', 'screen-safety', 'result-context', 'result-headline', 'result-prescription', 'result-reason', 'result-tip', 'response-buttons', 'history']
+  check('clicks are tracked only on: Leave demo, the two tabs, Try the demo, ← back, Edit my setup, Update my cycle, See your month, Start a new check-in',
+    trackable === 'leave-demo, tab-today, tab-month, try-demo, step-back, edit-setup, update-cycle, result-month, result-new', trackable);
+  const healthOutside = await js(`return ['onboarding-form', 'context-text', 'cycle-message', 'period-box', 'checkin-form', 'cycle-summary', 'cycle-form', 'screen-safety', 'result-context', 'result-headline', 'result-prescription', 'result-reason', 'result-tip', 'response-buttons', 'month-body']
     .filter((id) => !document.getElementById(id).closest('.ph-no-capture')).join(', ')`);
   check('every health screen, the safety screen and the card are inside ph-no-capture', healthOutside === '', healthOutside);
 
@@ -948,6 +1028,9 @@ try {
   await submit();
   const demoCard = await js(`return document.getElementById('screen-result').textContent`);
   await respond('something_else');
+  await click('result-month');
+  await waitFor(() => js(`return __ph.sent.some((e) => e.event === 'month_viewed')`));
+  await sleep(200);
   const demoSent = await js(`return __ph.sent`);
   const demoSummary = demoSent.map((e) => `${e.event} ${JSON.stringify(own(e))}`);
   const demoExpected = [
@@ -958,8 +1041,10 @@ try {
     'checkin_completed {"source":"app","demo":true,"workout_type":"walk_yoga"}',
     'result_shown {"source":"app","demo":true,"workout_type":"walk_yoga"}',
     'response_tapped {"source":"app","demo":true,"workout_type":"walk_yoga","response":"something_else"}',
+    '$autocapture {"source":"app","demo":true,"$el_text":"See your month →"}',
+    'month_viewed {"source":"app","demo":true}',
   ];
-  check('demo: demo_started, then every event tagged demo: true, with only workout_type / response',
+  check('demo: demo_started, then every event tagged demo: true, with only workout_type / response; month_viewed has nothing',
     JSON.stringify(demoSummary) === JSON.stringify(demoExpected), '\n    ' + demoSummary.join('\n    '));
   const demoAll = JSON.stringify(demoSent);
   const demoLeaks = ['fatigue', 'poor', 'luteal', 'Day ', 'cycleDay', 'phase', 'verdict', 'ADJUST', 'SWAP', 'REST', demoCard.trim().slice(0, 25)].filter((w) => w && demoAll.includes(w));

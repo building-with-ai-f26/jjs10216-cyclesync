@@ -10,11 +10,12 @@
 ### Project structure
 - `public/`: what the browser sees. `index.html` (all screens), `app.js` (screens, sends answers to the server), `analytics.js` (the only file that talks to PostHog), `styles.css`.
 - `server.js`: local-only server. Serves `public/` and sends `/api/<name>` to `api/<name>.js`.
-- `api/`: one file per server action (Vercel format): `onboarding`, `context` (today's cycle day/phase), `checkin` (runs the pipeline), `response`, `period`, `history` ("Past 4 weeks", read only), `demo` ("Try the demo", the only route open without an invite), `config` (public PostHog key), `health`.
+- `api/`: one file per server action (Vercel format): `onboarding`, `context` (today's cycle day/phase), `checkin` (runs the pipeline), `response`, `period`, `history` (the "Your month" tab, read only), `demo` ("Try the demo", the only route open without an invite), `config` (public PostHog key), `health`.
 - `lib/`: the logic, each piece tested on its own.
   - `pipeline.js` runs the steps in order: `safety.js` (safety rules in code, before any AI call) → `cycle.js` (cycle day + estimated phase) → `prompt.js` + `ai.js` (OpenRouter call, tokens and cost) → `checks.js` (output checks, retry with feedback) → `mock-ai.js` (free mock coach and rule-based fallback) → `db.js` (save).
   - `checkin.js` and `profile.js` validate input.
   - `demo.js` builds a demo copy: the made-up "Demo profile" and its sample check-ins (Build 5).
+  - `month.js` builds the "Your month" calendar: its range, period markers and takeaways, computed in code (never by the AI).
   - `db.js` is the only file that reads or writes saved data.
 - `data/`: `cyclesync-db.json`, the local health data. Ignored by Git, never committed.
 - `tests/`: unit tests (`*.test.js`), the browser check (`browser-check.mjs`), the real-AI cases (`real-ai.mjs`).
