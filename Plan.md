@@ -297,7 +297,7 @@ The SQL lives in `supabase/schema.sql` (committed, with no keys in it). It's saf
 ## B3-5. Rate limit and AI spending
 
 - **Limit per invite:** at most **5 AI check-ins per 10 minutes** and **20 per day**. A normal day is 1–2. Over the limit the server answers **429** with "You've checked in a lot just now. Try again in a few minutes." and **no AI call is made.** Safety-screen check-ins never reach the AI, so they don't count.
-- **Limit for the whole app:** at most **300 AI calls per day** across all invites, as a backstop.
+- **Limit for the whole app:** at most **300 AI calls per day** across all invites, as a backstop. *(Build 5: raised to 600; over it, the rule-based coach's card is shown instead of an error.)*
 - **Test:** a test fires 30 check-ins at once and expects at most 5 to succeed and the rest to get 429. It runs against the local JSON version in `npm test`, and against the live site in step 9 (in mock mode, so it's free).
 - 🙋 **A separate OpenRouter key for the live app**, named "cyclesync-live", with a **$2 credit limit** and training on your data turned off. It goes only in Vercel. The laptop key stays separate, so either one can be deleted without breaking the other.
 

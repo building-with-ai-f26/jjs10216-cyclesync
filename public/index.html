@@ -20,15 +20,28 @@
   <main class="app">
     <header class="app-header">
       <span class="brand">CycleSync</span>
+      <!-- Demo copies only (Build 5): on every screen while in the demo. -->
+      <p id="demo-bar" class="demo-bar" hidden>
+        <span>Demo profile · sample data</span>
+        <button type="button" id="leave-demo" class="link-btn demo-leave">Leave demo</button>
+      </p>
     </header>
 
     <p id="loading" class="muted">Loading…</p>
 
-    <!-- INVITE ONLY: shown when there's no valid invite code in this browser. -->
+    <!-- WELCOME: shown when this browser has no invite code and no ?code= link
+         (Build 5). Strangers can try a demo copy with a made-up sample profile. -->
     <section id="screen-invite" hidden>
-      <h1>CycleSync is invite-only</h1>
-      <p id="invite-need" class="muted">Please open the personal invite link Julia sent you. If it isn't working, ask her for a new one.</p>
-      <!-- Shown instead when her code is revoked, unknown or malformed. -->
+      <div id="welcome">
+        <h1>Should you keep today's workout?</h1>
+        <p class="welcome-lead">CycleSync is a 20-second morning check-in. It tells you whether to keep, adjust, swap or rest today's workout, based on how you feel and your cycle.</p>
+        <button type="button" id="try-demo" class="btn btn-big">Try the demo</button>
+        <p id="demo-full" class="demo-full" role="status" hidden>The demo is full for today. Please try again tomorrow.</p>
+        <p id="demo-error" class="error" role="alert" hidden></p>
+        <p class="welcome-note">The demo uses a made-up sample profile, not your own cycle. Nothing asks for your name or email.</p>
+        <p class="welcome-note">Have a personal link? Open it to use your own account.</p>
+      </div>
+      <!-- Shown instead when a personal link is revoked, unknown or malformed. -->
       <p id="invite-dead" hidden>This link no longer works. Ask Julia for a new one.</p>
     </section>
 
@@ -303,6 +316,19 @@
         <button type="button" id="edit-setup" class="btn btn-secondary">Edit my setup</button>
         <button type="button" id="update-cycle" class="btn btn-secondary">Update my cycle</button>
       </div>
+      <!-- PAST 4 WEEKS (Build 5): one square per day, coloured by what she tapped.
+           Read only, home screen only, before her first answer. Not sent to the AI. -->
+      <section id="history" class="history ph-no-capture" aria-labelledby="history-title" hidden>
+        <h2 id="history-title" class="history-title">Past 4 weeks</h2>
+        <div id="history-grid" class="history-grid" role="img"></div>
+        <p id="history-summary" class="history-summary"></p>
+        <ul class="history-legend" aria-hidden="true">
+          <li><span class="sq sq-do_this"></span>Did it</li>
+          <li><span class="sq sq-other"></span>Original plan or something else</li>
+          <li><span class="sq sq-rest"></span>Rested</li>
+          <li><span class="sq sq-none"></span>Checked in</li>
+        </ul>
+      </section>
       <div id="home-science" class="science-slot" data-screen="home"></div>
     </section>
 
@@ -373,6 +399,7 @@
           <p><strong>Analytics:</strong> PostHog records page visits, a few button clicks and screen recordings so I can improve the app. Your health answers and recommendations are hidden in those recordings and are never sent to PostHog.</p>
           <p><strong>Where it's stored:</strong> a Supabase database in the US. Only the app's server can read it.</p>
           <p><strong>Deleting it:</strong> all data is deleted when the semester ends, by December 31, 2026. To delete yours sooner, message Julia.</p>
+          <p><strong>The demo:</strong> "Try the demo" gives you your own copy of a made-up sample profile. Its cycle and past check-ins are invented, and no one else sees your copy. Your demo check-in answers are saved with it and sent to the AI like any check-in. Analytics from the demo are marked as demo. All demo copies are deleted after Demo Day.</p>
           <p>CycleSync gives workout suggestions, not medical advice.</p>
         </div>
       </details>

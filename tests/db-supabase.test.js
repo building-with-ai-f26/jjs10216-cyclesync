@@ -99,7 +99,7 @@ for (const [name, make] of Object.entries(backends)) {
   test(`${name}: invites are found by hash; unknown ones are not`, async () => {
     const { db, seedInvite } = make();
     const id = await seedInvite('tester-1', hex('a'));
-    assert.deepEqual(await db.findInviteByHash(hex('a')), { id, label: 'tester-1' });
+    assert.deepEqual(await db.findInviteByHash(hex('a')), { id, label: 'tester-1', isDemo: false });
     assert.equal(await db.findInviteByHash(hex('b')), null);
   });
 
@@ -220,4 +220,37 @@ test('storage choice: secret key → Supabase; laptop → local file; Vercel wit
   assert.equal(storageMode({ SUPABASE_URL: URL_ }), 'local', 'URL alone (for the security test) keeps the laptop on the local file');
   assert.equal(storageMode({ SUPABASE_URL: URL_, SUPABASE_SECRET_KEY: KEY }), 'supabase');
   assert.equal(storageMode({ VERCEL: '1' }), 'missing');
+});
+
+// ---------- Build 5: demo copies and "Past 4 weeks" ----------
+test('Supabase: a demo copy is one call to create_demo_copy, with the sample rows in the shape the SQL reads', async () => {
+  const sent = [];
+  const fetchFn = async (url, options) => { sent.push({ url, body: JSON.parse(options.body) }); return new Response(JSON.stringify('ok')); };
+  const db = createSupabaseDb({ url: URL_, key: KEY, fetchFn });
+  const userId = randomUUID();
+  const checkins = [{
+    date: '2026-11-20', checkin: { energy: 4 }, cycle: { cycleDay: 10, phase: 'follicular' }, safety: null, recommendation: rec,
+    source: 'sample', attempts: 0, model: null, response: 'do_this', respondedAt: '2026-11-20T07:30:00.000Z', createdAt: '2026-11-20T07:30:00.000Z',
+  }];
+  assert.equal(await db.createDemoCopy({ codeHash: hex('e'), userId, profile: answers, checkins, perDay: 150 }), 'ok');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, `${URL_}/rest/v1/rpc/create_demo_copy`);
+  const body = sent[0].body;
+  assert.deepEqual(Object.keys(body).sort(), ['p_checkins', 'p_code_hash', 'p_profile', 'p_user_id']);
+  assert.equal(body.p_user_id, userId);
+  assert.deepEqual(body.p_checkins[0], {
+    date: '2026-11-20', source: 'sample', response: 'do_this', createdAt: '2026-11-20T07:30:00.000Z',
+    data: { checkin: { energy: 4 }, cycle: { cycleDay: 10, phase: 'follicular' }, safety: null, recommendation: rec, attempts: 0, model: null },
+  });
+});
+
+test('Supabase: history asks only for the date, response and verdict of her own check-ins', async () => {
+  const urls = [];
+  const fetchFn = async (url) => { urls.push(url); return new Response(JSON.stringify([{ checkin_date: '2026-11-20', response: 'rest', verdict: 'REST' }])); };
+  const db = createSupabaseDb({ url: URL_, key: KEY, fetchFn });
+  const userId = randomUUID();
+  assert.deepEqual(await db.listCheckins(userId, '2026-11-09'), [{ date: '2026-11-20', verdict: 'REST', response: 'rest' }]);
+  assert.equal(urls[0], `${URL_}/rest/v1/checkins?select=checkin_date,response,verdict:data->recommendation->>verdict&user_id=eq.${userId}&checkin_date=gte.2026-11-09&order=created_at.asc`);
+  assert.deepEqual(await db.listCheckins('not-an-id', '2026-11-09'), []);
+  assert.equal(urls.length, 1, 'a bad ID never reaches the database');
 });

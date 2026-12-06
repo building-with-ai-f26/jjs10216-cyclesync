@@ -8,6 +8,9 @@
 // - Funnel events go through track(), which only ever sends the properties
 //   allowed below. cleanEvent() checks every event once more right before it
 //   leaves the browser: it adds source: "app", and removes anything else.
+// - Demo copies (Build 5): every event from a demo visit also carries
+//   demo: true, so demo usage can be told apart from real testers. Real
+//   testers' events never have a demo property. The value is only ever true.
 //
 // Never sent: health answers, symptoms, cycle day, phase, verdict, card text.
 (function () {
@@ -18,6 +21,7 @@
     result_shown: ['workout_type'],
     response_tapped: ['workout_type', 'response'],
     science_opened: ['screen'], // not health: which screen the science panel was opened on
+    demo_started: [], // a visitor tapped "Try the demo" and got their own demo copy
   };
   // The only values those properties may have.
   const ALLOWED_VALUES = {
@@ -37,7 +41,7 @@
 
     if (FUNNEL[name]) {
       for (const key of Object.keys(props)) {
-        if (key.startsWith('$') || POSTHOG_FIELDS.includes(key) || key === 'source') continue;
+        if (key.startsWith('$') || POSTHOG_FIELDS.includes(key) || key === 'source' || key === 'demo') continue;
         const allowed = FUNNEL[name].includes(key) && ALLOWED_VALUES[key].includes(props[key]);
         if (!allowed) delete props[key];
       }
@@ -46,6 +50,8 @@
     }
 
     props.source = 'app';
+    // The demo tag: true or nothing at all.
+    if ('demo' in props && props.demo !== true) delete props.demo;
     const cleaned = { ...event, properties: removeInviteCodes(props) };
     if (event.$set) cleaned.$set = removeInviteCodes(event.$set);
     if (event.$set_once) cleaned.$set_once = removeInviteCodes(event.$set_once);
@@ -79,6 +85,15 @@
   let enabled = true; // false when there's no key: queued events are thrown away
   const queue = []; // events tracked before PostHog finished loading
 
+  // Turn the demo tag on ("Try the demo", or a demo copy reopened) or off ("Leave demo").
+  let demo = false;
+  function setDemo(on) {
+    demo = on === true;
+    if (!posthog) return;
+    if (demo) posthog.register({ demo: true });
+    else posthog.unregister?.('demo');
+  }
+
   function track(name, props) {
     if (!FUNNEL[name] || !enabled) return;
     const properties = pickProperties(name, props);
@@ -105,6 +120,8 @@
       before_send: cleanEvent,
       loaded: (ph) => {
         ph.register({ source: 'app' });
+        if (demo || globalThis.csInvite?.isDemo?.()) ph.register({ demo: true });
+        else ph.unregister?.('demo');
         posthog = ph;
         for (const [name, properties] of queue.splice(0)) ph.capture(name, properties);
       },
@@ -134,7 +151,7 @@
     }
   }
 
-  globalThis.csAnalytics = { track, cleanEvent, removeInviteCodes, pickProperties, postHogConfig, FUNNEL, ALLOWED_VALUES };
+  globalThis.csAnalytics = { track, setDemo, cleanEvent, removeInviteCodes, pickProperties, postHogConfig, FUNNEL, ALLOWED_VALUES };
   if (typeof document !== 'undefined' && typeof fetch === 'function' && globalThis.location?.protocol?.startsWith('http')) {
     init();
   }

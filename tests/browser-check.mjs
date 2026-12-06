@@ -10,6 +10,9 @@
 //   normal check-in that passes through.
 // - Covers the recommendation card (mock AI), the four response buttons, and
 //   that the check-in and response are saved under one ID.
+// - Covers the demo (Build 5): the welcome screen, "Try the demo", the
+//   "Demo profile" label on every screen, a check-in, the safety screen,
+//   "Past 4 weeks", "Leave demo", the daily cap, and a personal link winning.
 // - Covers analytics: with no PostHog key nothing loads; with a fake key, a
 //   fake PostHog (served by Chrome, nothing goes online) records every event
 //   the app would send, and the check confirms no health data is in them.
@@ -251,6 +254,10 @@ try {
     (await js(`return [...document.querySelectorAll('#checkin-form .next-btn')].map((b) => b.type === 'submit' ? 'submit:' + b.textContent.trim() : b.textContent.trim()).filter((t) => t !== 'Next').join(',')`)) === 'submit:Get my recommendation');
   check('"Next" (step-continue) hidden on a question not answered yet', !(await isShown('step-continue')));
   check('science panel on the home screen, closed', await js(`const d = document.querySelector('.science-slot[data-screen="home"] details'); return !!d && !d.open && d.offsetParent !== null`));
+  await waitFor(() => isShown('history'));
+  check('"Past 4 weeks" shows for real testers: 28 squares, "No check-ins yet"',
+    (await js(`return document.querySelectorAll('#history-grid .sq').length`)) === 28 && (await text('history-summary')).startsWith('No check-ins yet'), await text('history-summary'));
+  check('no "Demo profile" label for a real tester', !(await isShown('demo-bar')));
   // Tap targets ≥ 44px and form text ≥ 16px (iPhone Safari zooms in below 16px)
   const small = await js(`return [...document.querySelectorAll('#screen-checkin button, #screen-checkin .chip span, #screen-checkin input[type=number], summary')]
     .filter((el) => el.offsetParent !== null && el.getBoundingClientRect().height < 44).map((el) => el.id || el.textContent.trim().slice(0, 20)).join(', ')`);
@@ -261,6 +268,7 @@ try {
   await tap('crampsToday', 'yes');
   check('after the first answer: "Edit my setup" and "Update my cycle" are hidden', !(await isShown('edit-setup')) && !(await isShown('update-cycle')));
   check('after the first answer: the science panel is hidden', !(await isShown('home-science')));
+  check('after the first answer: "Past 4 weeks" is hidden', !(await isShown('history')));
   check('after the first answer: the usual-workout-day line is hidden', !(await isShown('workout-day')));
   check('"Yes" → asks if the cramps are unusual', (await visibleStep()) === 'crampsCheck', await visibleStep());
   check('it asks the new cramps question with "Yes" / "No, it\'s my usual"',
@@ -556,12 +564,18 @@ try {
   await js(`localStorage.clear()`);
   await cdp('Page.reload');
   await waitFor(() => isShown('screen-invite'));
-  check('no invite code → the invite-only screen, nothing else', await isShown('screen-invite') && !(await isShown('screen-onboarding')) && !(await isShown('screen-checkin')));
-  await shot('invite-only');
+  check('no invite code → the welcome screen, nothing else', (await isShown('welcome')) && !(await isShown('screen-onboarding')) && !(await isShown('screen-checkin')));
+  check('welcome: says what CycleSync does', (await text('welcome')).includes('20-second morning check-in. It tells you whether to keep, adjust, swap or rest today\'s workout, based on how you feel and your cycle.'));
+  check('welcome: a big "Try the demo" button', (await text('try-demo')) === 'Try the demo' && (await js(`return document.getElementById('try-demo').getBoundingClientRect().height >= 52`)));
+  check('welcome: "Have a personal link?" and the made-up sample profile line',
+    (await text('welcome')).includes('Have a personal link? Open it to use your own account.') && (await text('welcome')).includes('The demo uses a made-up sample profile'));
+  check('welcome: the demo label, "demo is full" and "link no longer works" start hidden',
+    !(await isShown('demo-bar')) && !(await isShown('demo-full')) && !(await isShown('invite-dead')) && !(await isShown('demo-error')));
+  await shot('welcome');
 
   await cdp('Page.navigate', { url: `${BASE}/?code=not-a-real-code-at-all` });
   await waitFor(() => isShown('screen-invite'));
-  check('a wrong code → the invite-only screen', await isShown('screen-invite'));
+  check('a wrong code → "This link no longer works" (not the welcome screen)', (await isShown('invite-dead')) && !(await isShown('welcome')));
   check('…and the wrong code is removed from the address bar too', !(await js(`return location.href`)).includes('code='), await js(`return location.href`));
 
   await cdp('Page.navigate', { url: `${BASE}/?code=${CODE}` });
@@ -594,7 +608,7 @@ try {
   console.log('\n— Old and new links on the same phone —');
   const dbFile = join(WORK, 'db.json');
   const readDb = () => JSON.parse(readFileSync(dbFile, 'utf8'));
-  const deadShown = async () => (await isShown('screen-invite')) && (await isShown('invite-dead')) && !(await isShown('invite-need'));
+  const deadShown = async () => (await isShown('screen-invite')) && (await isShown('invite-dead')) && !(await isShown('welcome'));
   const phone = 'dddddddd-1111-4111-8111-111111111111';
   await makeUser(phone, { ...BASE_PROFILE, lastPeriodStart: iso(-5) }); // her setup, made with her old invite
   const oldCode = userCodes[phone];
@@ -660,6 +674,119 @@ try {
   await cdp('Fetch.disable');
   delete eventHandlers['Fetch.requestPaused'];
 
+
+  // ===== 6c. The demo (Build 5) =====
+  console.log('\n— The demo —');
+  await cdp('Page.navigate', { url: `${BASE}/` });
+  await sleep(300);
+  await js(`localStorage.clear()`);
+  await cdp('Page.reload');
+  await waitFor(() => isShown('welcome'));
+  const demoInvitesBefore = Object.values(readDb().invites).filter((i) => i.isDemo).length;
+  await click('try-demo');
+  await waitFor(() => isShown('screen-checkin'));
+  const demoUser = await js(`return localStorage.getItem('cyclesync.userId')`);
+  check('"Try the demo" → straight to today\'s check-in (no setup)', await isShown('screen-checkin'));
+  check('…as a new demo copy of its own', Object.values(readDb().invites).filter((i) => i.isDemo).length === demoInvitesBefore + 1
+    && readDb().profiles[demoUser] && Object.values(readDb().invites).find((i) => i.id === readDb().profiles[demoUser].inviteId)?.isDemo === true);
+  check('"Demo profile · sample data" label shows', (await isShown('demo-bar')) && (await text('demo-bar')).startsWith('Demo profile · sample data'));
+  check(`demo is on day 26, est. luteal`, (await text('context-text')) === `${WEEKDAY} · Day 26 · est. luteal`, await text('context-text'));
+  check('…so "Your period may be due" shows', (await isShown('period-box')) && (await text('period-prompt')) === 'Your period may be due. Has it started?');
+  await waitFor(() => isShown('history'));
+  check('"Past 4 weeks": 28 squares and the sample mix', (await js(`return document.querySelectorAll('#history-grid .sq').length`)) === 28
+    && (await text('history-summary')) === '20 check-ins: 14 did it, 4 original plan or something else, 2 rested.', await text('history-summary'));
+  check('…20 coloured squares, today outlined and still empty',
+    (await js(`return document.querySelectorAll('#history-grid .sq:not(.sq-empty)').length`)) === 20
+      && (await js(`return document.querySelector('#history-grid .sq:last-child').className`)) === 'sq sq-empty sq-today');
+  check('"Leave demo" is at least 44px tall', await js(`return document.getElementById('leave-demo').getBoundingClientRect().height >= 44`));
+  await shot('demo-1-home');
+
+  await click('update-cycle');
+  check('label shows on "Update my cycle"', (await isShown('screen-cycle')) && (await isShown('demo-bar')));
+  await click('cycle-cancel');
+  await click('edit-setup');
+  await waitFor(() => isShown('screen-onboarding'));
+  check('label shows on setup, filled with the sample profile',
+    (await isShown('demo-bar')) && (await js(`return document.getElementById('cycleLength').value`)) === '28' && (await isChecked('goal', 'train_for_event')));
+  await js(`document.querySelector('#onboarding-form button[type="submit"]').click()`);
+  await waitFor(() => isShown('screen-checkin'));
+
+  // A real check-in for today (mock AI here; the live site uses the real AI)
+  await tap('workoutType', 'run');
+  await js(`const i = document.getElementById('runAmount'); i.value = '5'; i.dispatchEvent(new Event('input', { bubbles: true }))`);
+  await tap('runUnit', 'miles');
+  await tap('runKind', 'tempo');
+  await tap('energy', '3');
+  await tap('sleep', 'ok');
+  await tap('symptoms', 'none');
+  await submit();
+  check('demo check-in → a recommendation card', await isShown('screen-result'));
+  check('label shows on the card', await isShown('demo-bar'));
+  check('card context: "Day 26 · est. luteal"', (await text('result-context')) === 'Day 26 · est. luteal', await text('result-context'));
+  await shot('demo-2-card');
+  await respond('do_this');
+  await click('result-new');
+  await waitFor(async () => (await text('history-summary')).startsWith('21'));
+  check('"Past 4 weeks" now includes today', (await text('history-summary')) === '21 check-ins: 15 did it, 4 original plan or something else, 2 rested.', await text('history-summary'));
+
+  // Safety rules work the same in the demo
+  await tap('workoutType', 'class');
+  await tap('classType', 'spin');
+  await tap('energy', '3');
+  await tap('sleep', 'ok');
+  await tap('symptoms', 'heavy_flow');
+  await clickNext('symptoms');
+  await tap('heavyFlowSigns', 'dizzyOrBreathless');
+  await clickNext('heavyFlow');
+  await submit();
+  check('demo: heavy flow + a warning sign → the same safety screen', (await isShown('screen-safety')) && (await text('safety-messages')) === HEAVY_MSG);
+  check('label shows on the safety screen', await isShown('demo-bar'));
+  await shot('demo-3-safety');
+  await click('safety-back');
+
+  // Reload: still the same demo copy
+  await cdp('Page.reload');
+  await waitFor(() => isShown('screen-checkin'));
+  check('after a reload: same demo copy, label still there', (await isShown('demo-bar')) && (await js(`return localStorage.getItem('cyclesync.userId')`)) === demoUser);
+
+  // "Leave demo"
+  await click('leave-demo');
+  await waitFor(() => isShown('welcome'));
+  check('"Leave demo" → back to the welcome screen, label gone', (await isShown('welcome')) && !(await isShown('demo-bar')));
+  check('…the demo code and flag are forgotten, and the browser ID is new',
+    (await js(`return localStorage.getItem('cyclesync.inviteCode') === null && localStorage.getItem('cyclesync.demo') === null`))
+      && (await js(`return localStorage.getItem('cyclesync.userId')`)) !== demoUser);
+  await cdp('Page.reload');
+  await waitFor(() => isShown('welcome'));
+  check('…and stays on the welcome screen after a reload', await isShown('welcome'));
+
+  // A personal link always wins over a demo copy on the same phone.
+  await click('try-demo');
+  await waitFor(() => isShown('screen-checkin'));
+  const linkCode = newInvite(BASE, 'ffffffff-link-after-demo');
+  await cdp('Page.navigate', { url: `${BASE}/?code=${linkCode}` });
+  await waitFor(() => isShown('screen-onboarding'));
+  check('personal link after a demo → her own setup, no demo label', (await isShown('screen-onboarding')) && !(await isShown('demo-bar')));
+  check('…the demo flag is cleared and her code is saved',
+    (await js(`return localStorage.getItem('cyclesync.demo') === null && localStorage.getItem('cyclesync.inviteCode')`)) === linkCode);
+
+  // The daily cap: 150 demo copies made in the last 24 hours → friendly message.
+  const capped = readDb();
+  const made = Object.values(capped.invites).filter((i) => i.isDemo).length;
+  for (let i = made; i < 150; i++) {
+    const id = `c0000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+    capped.invites[id] = { id, codeHash: String(i).padStart(64, 'f'), label: 'demo', isDemo: true, createdAt: new Date().toISOString(), revokedAt: null };
+  }
+  writeFileSync(dbFile, JSON.stringify(capped));
+  await js(`localStorage.clear()`);
+  await cdp('Page.navigate', { url: `${BASE}/` });
+  await waitFor(() => isShown('welcome'));
+  await click('try-demo');
+  await waitFor(() => isShown('demo-full'));
+  check('over the daily cap → "The demo is full for today", button gone',
+    (await text('demo-full')) === 'The demo is full for today. Please try again tomorrow.' && !(await isShown('try-demo')) && !(await isShown('screen-checkin')));
+  await shot('demo-4-full');
+
   console.log('\n— Privacy note and security headers —');
   check('"About your data" shows under the screen, closed', (await isShown('privacy')) && !(await js(`return document.getElementById('privacy').open`)));
   await js(`document.querySelector('#privacy summary').click()`);
@@ -667,6 +794,8 @@ try {
   const privacy = await text('privacy');
   check('it opens and covers what, AI, analytics, where, and deletion by Dec 31, 2026',
     ['collected', 'OpenRouter', 'PostHog', 'Supabase', 'December 31, 2026', 'not medical advice'].every((w) => privacy.includes(w)), privacy.slice(0, 80));
+  check('…and the demo: made-up sample profile, marked as demo, deleted after Demo Day',
+    ['made-up sample profile', 'marked as demo', 'deleted after Demo Day'].every((w) => privacy.includes(w)));
   await shot('privacy-note');
   await js(`document.querySelector('#privacy summary').click()`);
   const manifest = await fetch(`${BASE}/manifest.json`).then((r) => r.json());
@@ -693,6 +822,7 @@ try {
         this.capture('$pageview', { $current_url: location.href });
       },
       register(p) { Object.assign(this._reg, p); },
+      unregister(k) { delete this._reg[k]; },
       _autocapture() {
         // Like PostHog's autocapture: clicks on buttons, links and form fields,
         // skipped if the element or any parent has the ph-no-capture class.
@@ -733,9 +863,9 @@ try {
   // Every clickable element PostHog's click tracking can see (outside
   // ph-no-capture), across all screens. Nothing that shows health information.
   const trackable = await js(`return [...document.querySelectorAll('button, a, input, label, select, textarea')].filter((el) => !el.closest('.ph-no-capture')).map((el) => el.id || el.textContent.trim()).join(', ')`);
-  check('clicks are tracked only on: ← back, Edit my setup, Update my cycle, Start a new check-in',
-    trackable === 'step-back, edit-setup, update-cycle, result-new', trackable);
-  const healthOutside = await js(`return ['onboarding-form', 'context-text', 'cycle-message', 'period-box', 'checkin-form', 'cycle-summary', 'cycle-form', 'screen-safety', 'result-context', 'result-headline', 'result-prescription', 'result-reason', 'result-tip', 'response-buttons']
+  check('clicks are tracked only on: Leave demo, Try the demo, ← back, Edit my setup, Update my cycle, Start a new check-in',
+    trackable === 'leave-demo, try-demo, step-back, edit-setup, update-cycle, result-new', trackable);
+  const healthOutside = await js(`return ['onboarding-form', 'context-text', 'cycle-message', 'period-box', 'checkin-form', 'cycle-summary', 'cycle-form', 'screen-safety', 'result-context', 'result-headline', 'result-prescription', 'result-reason', 'result-tip', 'response-buttons', 'history']
     .filter((id) => !document.getElementById(id).closest('.ph-no-capture')).join(', ')`);
   check('every health screen, the safety screen and the card are inside ph-no-capture', healthOutside === '', healthOutside);
 
@@ -798,6 +928,57 @@ try {
     .filter((w) => w && all.includes(w));
   check('no health answers, symptoms, cycle day, phase, verdict or card text in any event', leaks.length === 0, leaks.join(', '));
   check('the invite code is in no event', !all.includes(CODE));
+  check('a real tester\'s events never carry the demo tag', sent.every((e) => !('demo' in e.properties)));
+
+  // Demo visits are tagged demo: true, from "Try the demo" on.
+  console.log('\n— Analytics in the demo —');
+  await cdp('Page.navigate', { url: `${PH_BASE}/` });
+  await sleep(300);
+  await js(`localStorage.clear()`);
+  await cdp('Page.reload');
+  await waitFor(() => isShown('welcome'));
+  await waitFor(() => js(`return !!window.__ph?.config`));
+  await click('try-demo');
+  await waitFor(() => isShown('screen-checkin'));
+  await tap('workoutType', 'walk_yoga');
+  await tap('energy', '2');
+  await tap('sleep', 'poor');
+  await tap('symptoms', 'fatigue');
+  await clickNext('symptoms');
+  await submit();
+  const demoCard = await js(`return document.getElementById('screen-result').textContent`);
+  await respond('something_else');
+  const demoSent = await js(`return __ph.sent`);
+  const demoSummary = demoSent.map((e) => `${e.event} ${JSON.stringify(own(e))}`);
+  const demoExpected = [
+    '$pageview {"source":"app"}',
+    '$autocapture {"source":"app","$el_text":"Try the demo"}',
+    'demo_started {"source":"app","demo":true}',
+    'checkin_started {"source":"app","demo":true}',
+    'checkin_completed {"source":"app","demo":true,"workout_type":"walk_yoga"}',
+    'result_shown {"source":"app","demo":true,"workout_type":"walk_yoga"}',
+    'response_tapped {"source":"app","demo":true,"workout_type":"walk_yoga","response":"something_else"}',
+  ];
+  check('demo: demo_started, then every event tagged demo: true, with only workout_type / response',
+    JSON.stringify(demoSummary) === JSON.stringify(demoExpected), '\n    ' + demoSummary.join('\n    '));
+  const demoAll = JSON.stringify(demoSent);
+  const demoLeaks = ['fatigue', 'poor', 'luteal', 'Day ', 'cycleDay', 'phase', 'verdict', 'ADJUST', 'SWAP', 'REST', demoCard.trim().slice(0, 25)].filter((w) => w && demoAll.includes(w));
+  check('demo: no health answers, cycle day, phase or card text in any event', demoLeaks.length === 0, demoLeaks.join(', '));
+  check('demo: the demo code is in no event', !demoAll.includes(await js(`return localStorage.getItem('cyclesync.inviteCode')`)));
+
+  await cdp('Page.reload'); // a demo copy reopened later is tagged from its first event
+  await waitFor(() => isShown('screen-checkin'));
+  await waitFor(() => js(`return __ph.sent.length > 0`));
+  const reopened = await js(`return __ph.sent[0]`);
+  check('demo reopened: its first pageview is already tagged demo: true', reopened.event === '$pageview' && reopened.properties.demo === true, JSON.stringify(reopened.properties));
+
+  await click('leave-demo');
+  await waitFor(() => isShown('welcome'));
+  await cdp('Page.reload');
+  await waitFor(() => isShown('welcome'));
+  await waitFor(() => js(`return __ph.sent.length > 0`));
+  const afterLeaving = await js(`return __ph.sent[0]`);
+  check('after "Leave demo": events are no longer tagged', afterLeaving.event === '$pageview' && !('demo' in afterLeaving.properties), JSON.stringify(afterLeaving.properties));
   await cdp('Fetch.disable');
 } catch (err) {
   failures++;

@@ -45,6 +45,7 @@ const routes = (userId, code) => ({
   'GET /api/onboarding': () => call('GET', `/api/onboarding?userId=${userId}`, { code }),
   'POST /api/onboarding': () => call('POST', '/api/onboarding', { code, body: { userId, profile } }),
   'GET /api/context': () => call('GET', `/api/context?userId=${userId}&today=${today}`, { code }),
+  'GET /api/history': () => call('GET', `/api/history?userId=${userId}&today=${today}`, { code }),
   'POST /api/period': () => call('POST', '/api/period', { code, body: { userId, date: today } }),
   'POST /api/checkin': () => call('POST', '/api/checkin', { code, body: { userId, today, checkin } }),
   'POST /api/response': () => call('POST', '/api/response', { code, body: { userId, checkinId: randomUUID(), response: 'rest' } }),
@@ -58,8 +59,14 @@ const anyone = randomUUID();
 for (const [label, code] of [['no code', undefined], ['a made-up code', 'x'.repeat(22)]]) {
   const results = await Promise.all(Object.entries(routes(anyone, code)).map(async ([name, fn]) => [name, (await fn()).status]));
   const open = results.filter(([, s]) => s !== 401);
-  check(`${label} → 401 on all 6 data routes`, open.length === 0, JSON.stringify(open));
+  check(`${label} → 401 on all ${results.length} data routes`, open.length === 0, JSON.stringify(open));
 }
+
+// Build 5: /api/demo is the one route open without an invite. Only bad input
+// is sent here, so the live check never uses up a demo copy.
+const demoBad = await Promise.all([{}, { userId: 'x', today }, { userId: anyone, today: '2020-01-01' }]
+  .map(async (body) => (await call('POST', '/api/demo', { body })).status));
+check('/api/demo (open by design) refuses bad input with 400 and makes no copy', demoBad.every((s) => s === 400), JSON.stringify(demoBad));
 
 console.log('\n— Private files are not served —');
 const privatePaths = ['/server.js', '/lib/db.js', '/lib/db-supabase.js', '/.env', '/data/cyclesync-db.json', '/package.json', '/vercel.json', '/supabase/schema.sql', '/tests/live-check.mjs', '/.git/config'];

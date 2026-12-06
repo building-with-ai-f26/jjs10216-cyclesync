@@ -386,8 +386,48 @@ input:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
 /* Loading and "Something went wrong" / "Could not reach the server" */
 #loading { margin-top: 8px; }
 
-/* Invite-only screen */
+/* Welcome screen (no invite) and the dead-link message */
 #invite-dead { margin: 0 0 20px; padding: 12px 14px; border-radius: 12px; background: var(--plum-tint); color: var(--plum); font-weight: 600; }
+.welcome-lead { font-size: 18px; margin: 4px 0 24px; }
+.btn-big { min-height: 56px; font-size: 18px; border-radius: 14px; }
+.welcome-note { font-size: 15px; color: var(--muted); margin: 16px 0 0; }
+.welcome-note + .welcome-note { margin-top: 8px; }
+.demo-full { margin: 16px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--plum-tint); color: var(--plum); font-weight: 600; }
+
+/* "Demo profile · sample data": on every screen of a demo copy */
+.demo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 2px 4px 2px 12px;
+  border-radius: 10px;
+  background: var(--sage-tint);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.demo-leave { margin: 0; padding: 10px 8px; font-size: 14px; font-weight: 500; }
+
+/* ---------- "Past 4 weeks" (home screen) ----------
+   The shape tells the squares apart too, not only the colour: solid sage,
+   solid plum, plum outline, sage outline, and a small dot for no check-in. */
+.history { margin: 24px 0 0; padding: 14px; border-radius: 14px; background: var(--card); border: 1px solid #DCD5C8; }
+.history-title { margin: 0 0 10px; font-size: 16px; color: var(--plum); }
+.history-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.history-grid .sq { width: 100%; aspect-ratio: 1; }
+.history-summary { margin: 10px 0 6px; font-size: 14px; }
+.history-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
+.history-legend li { display: flex; align-items: center; gap: 6px; }
+.history-legend .sq { width: 12px; height: 12px; }
+.sq { display: block; border-radius: 4px; box-sizing: border-box; }
+.sq-do_this { background: var(--sage); }
+.sq-rest { background: var(--plum); }
+.sq-other { background: var(--plum-tint); border: 2px solid var(--plum); }
+.sq-none { background: var(--card); border: 2px solid var(--line); }
+.sq-empty { background: radial-gradient(circle, #CFC8BA 22%, transparent 24%); }
+.sq-today { outline: 2px solid var(--plum); outline-offset: 1px; }
 
 /* ---------- Recommendation card ---------- */
 .result-context { margin: 0 0 8px; color: var(--muted); font-weight: 600; font-size: 15px; }
