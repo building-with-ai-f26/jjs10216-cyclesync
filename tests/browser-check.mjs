@@ -159,6 +159,9 @@ function iso(daysFromToday) {
 const HEAVY_MSG = 'That sounds like heavier bleeding than usual. Please check in with a doctor before training today, and rest is a good call.';
 const CRAMPS_MSG = "That sounds different from your usual cramps. It's worth checking in with your doctor, and resting today is a good call.";
 const WEEKDAY = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+// "Wednesday" and "Nov 11" for a YYYY-MM-DD date (the month sentences' wording).
+const weekdayOf = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+const shortIso = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const ALL_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const BASE_PROFILE = {
   cycleLength: 28,
@@ -200,7 +203,27 @@ const openMonthTab = async () => {
   await sleep(100);
 };
 const cell = (date) => `document.querySelector('#month-grid .cal-day[data-date="${date}"]')`;
-const cellInfo = (date) => js(`const c = ${cell(date)}; return c ? { cls: c.className, date: c.querySelector('.cal-date').className, icon: c.querySelector('.cal-icon')?.textContent ?? '', mark: c.querySelector('.cal-mark')?.textContent ?? '', label: c.getAttribute('aria-label') } : null`);
+const cellInfo = (date) => js(`const c = ${cell(date)}; return c ? { cls: c.className, date: c.querySelector('.cal-date').className, period: !!c.querySelector('.cal-period'), moon: !!c.querySelector('.cal-moon'), label: c.getAttribute('aria-label') } : null`);
+// Contrast ratio (WCAG) between two CSS rgb() colours, in the page.
+const CONTRAST_JS = `const rgb = (c) => c.match(/[\\d.]+/g).slice(0, 3).map(Number);
+  const lum = (c) => { const [r, g, b] = rgb(c).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const pageBg = getComputedStyle(document.body).backgroundColor;
+  const fillOf = (cell) => { const bg = getComputedStyle(cell).backgroundColor; return bg === 'rgba(0, 0, 0, 0)' ? pageBg : bg; };`;
+// Every mark on every day square, with its contrast against what's behind it.
+const markContrasts = () => js(`${CONTRAST_JS}
+  const out = [];
+  for (const c of document.querySelectorAll('#month-grid .cal-day')) {
+    const fill = fillOf(c);
+    const d = c.dataset.date;
+    out.push({ d, what: 'date', r: ratio(getComputedStyle(c.querySelector('.cal-date')).color, fill) });
+    const p = c.querySelector('.cal-period'); if (p) out.push({ d, what: 'period dot', r: ratio(getComputedStyle(p).backgroundColor, fill) });
+    const e = c.querySelector('.cal-est'); if (e) out.push({ d, what: 'dashed circle', r: ratio(getComputedStyle(e).borderTopColor, fill) });
+    const m = c.querySelector('.cal-moon'); if (m) out.push({ d, what: 'moon', r: ratio(getComputedStyle(m).boxShadow.match(/rgba?\\([^)]*\\)/)[0], fill) });
+    if (c.classList.contains('today')) out.push({ d, what: 'today outline (on the page)', r: ratio(getComputedStyle(c).outlineColor, pageBg), offset: parseFloat(getComputedStyle(c).outlineOffset) });
+  }
+  return out;`);
+const keyText = () => js(`return [...document.querySelectorAll('#month-key li')].filter((li) => !li.hidden).map((li) => li.textContent.trim()).join(' · ')`);
 const visibleStep = () => js(`return [...document.querySelectorAll('.step')].filter((s) => !s.hidden).map((s) => s.dataset.step).join(',')`);
 const isShown = (id) => js(`const el = document.getElementById('${id}'); return !!el && el.offsetParent !== null`);
 const text = (id) => js(`return document.getElementById('${id}').textContent.trim()`);
@@ -278,13 +301,16 @@ try {
   check('whole weeks only (a multiple of 7 days)', (await js(`return document.querySelectorAll('#month-grid .cal-day').length % 7`)) === 0);
   const todayCell = await cellInfo(iso(0));
   check('today is outlined', todayCell?.cls.includes('today'), todayCell?.cls);
-  check('"Period started" marked on her start date', (await cellInfo(iso(-3)))?.date.includes('cal-start'));
-  check('"Next period (est.)" marked 28 days after it, and in the legend', (await cellInfo(iso(25)))?.date.includes('cal-est') && (await isShown('legend-est')));
+  check('"Period started": a dot under the date on her start date', (await cellInfo(iso(-3)))?.period
+    && (await js(`const c = ${cell(iso(-3))}; return c.querySelector('.cal-period').getBoundingClientRect().top >= c.querySelector('.cal-date').getBoundingClientRect().bottom`)));
+  check('"Next period (est.)": a dashed circle around the date, 28 days after it', (await cellInfo(iso(25)))?.date.includes('cal-est')
+    && (await js(`return getComputedStyle(${cell(iso(25))}.querySelector('.cal-date')).borderTopStyle === 'dashed'`)));
   check('empty state: "Check in for a few days to see your month."', (await isShown('month-empty')) && !(await isShown('month-takeaways')) && (await text('month-empty')) === 'Check in for a few days to see your month.');
-  check('legend is always visible (not collapsed)', (await isShown('month-legend')) && (await js(`return document.getElementById('month-legend').closest('details') === null`)));
-  const legend = await js(`return [...document.querySelectorAll('#month-legend li')].filter((li) => !li.hidden).map((li) => li.textContent.replace(/\\s+/g, ' ').trim())`);
-  check('legend reads: ✓ Followed it, ↩ Kept plan, ⇄ Something else, ☾ Rested, • Checked in, Today, Period started, Next period (est.), workout icons',
-    JSON.stringify(legend.slice(0, 8)) === JSON.stringify(['✓Followed it', '↩Kept plan', '⇄Something else', '☾Rested', '•Checked in', 'Today', 'Period started', 'Next period (est.)']) && legend[8].includes('Walk or yoga'), JSON.stringify(legend));
+  check('key: one row of labelled chips, "Followed · Changed · Rested · Period · Expected"', (await keyText()) === 'Followed · Changed · Rested · Period · Expected', await keyText());
+  check('…directly above the calendar, and no other key', (await js(`const k = document.getElementById('month-key').getBoundingClientRect(); return k.bottom <= document.querySelector('.cal-head').getBoundingClientRect().top && document.querySelector('.cal-head').previousElementSibling.id === 'month-key'`))
+    && (await js(`return document.getElementById('month-legend') === null && document.querySelectorAll('.cal-legend').length === 0`)));
+  check('no workout emoji or other marks in the squares', (await js(`return document.querySelectorAll('#month-grid .cal-icon, #month-grid .cal-mark').length`)) === 0);
+  check('"Last 7 days" hidden with no check-ins', !(await isShown('month-week')));
   await shot('1b-month-empty');
   await click('tab-today');
   check('"Today" tab → back to the check-in', (await isShown('screen-checkin')) && (await visibleStep()) === 'crampsFirst');
@@ -519,6 +545,30 @@ try {
   check('no buttons were pre-selected from the last card', !(await js(`return !!document.querySelector('#response-buttons .chosen')`)) && !(await isShown('response-saved')));
   await shot('9-card-cramps');
 
+  console.log('\n— REST card: energy 1 —');
+  await click('result-new');
+  await tap('workoutType', 'strength');
+  await tap('strengthFocus', 'full');
+  await tap('strengthLoad', 'light');
+  await tap('energy', '1');
+  await tap('sleep', 'poor');
+  await tap('symptoms', 'none');
+  await submit();
+  check('verdict "Rest"', (await text('result-verdict')) === 'Rest', await text('result-verdict'));
+  check('REST card: "Rest" is hidden (it would repeat "Do this")', (await visibleButtons()) === 'Do this / Original plan / Something else', await visibleButtons());
+  const restRows = await rows();
+  check('REST card: each button on its own row (no lone half-width button)', restRows.length === 3 && restRows[0] < restRows[1] && restRows[1] < restRows[2]
+    && (await js(`const w = [...document.querySelectorAll('#response-buttons button')].filter((b) => !b.hidden).map((b) => Math.round(b.getBoundingClientRect().width)); return w.every((x) => x === w[0])`)), JSON.stringify(restRows));
+  check('hint above the buttons: "Tap one so your month shows what you did."', (await js(`const h = document.querySelector('#screen-result .response-hint'); return h.textContent === 'Tap one so your month shows what you did.' && h.offsetParent !== null && h.getBoundingClientRect().bottom <= document.getElementById('response-buttons').getBoundingClientRect().top`)));
+  check('the hint never says CycleSync learns', !/learn/i.test(await js(`return document.querySelector('#screen-result .response-hint').textContent`)));
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+  await sleep(300);
+  check('375px: the REST card has no sideways scrolling', await js(`return document.documentElement.scrollWidth <= 375`));
+  await shot('9b-card-rest-375');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await respond('do_this');
+  check('"Do this" on a REST card → "Saved. Enjoy your rest day."', (await text('response-saved')) === 'Saved. Enjoy your rest day.', await text('response-saved'));
+
   // ===== 3. Late period =====
   console.log('\n— Day 37 of a 28-day cycle (late) —');
   const late = '33333333-3333-4333-8333-333333333333';
@@ -587,11 +637,13 @@ try {
     await click('result-month');
     await waitFor(() => js(`return !!${cell(iso(0))}`));
     check('"See your month →" opens the calendar', await isShown('screen-month'));
-    check('no "Next period (est.)" marker anywhere, and none in the legend',
-      (await js(`return document.querySelectorAll('#month-grid .cal-est').length`)) === 0 && !(await isShown('legend-est')) && !(await isShown('month-later')));
-    check('"Period started" is still marked (her own date)', (await cellInfo(iso(-3)))?.date.includes('cal-start'));
-    check('today\'s check-in shows right away: 🧘‍♀️ with "Checked in" (no button tapped)',
-      (await cellInfo(iso(0)))?.mark === '•' && (await cellInfo(iso(0)))?.icon === '🧘‍♀️', JSON.stringify(await cellInfo(iso(0))));
+    check('no dashed "Expected" circle anywhere, and "Expected" not in the key',
+      (await js(`return document.querySelectorAll('#month-grid .cal-est').length`)) === 0 && !(await isShown('key-expected')) && !(await isShown('month-later')) && (await keyText()) === 'Followed · Changed · Rested · Period');
+    check('"Period started" dot is still there (her own date)', (await cellInfo(iso(-3)))?.period);
+    check('today\'s check-in shows right away: a faint grey square, no symbol (no button tapped)',
+      (await cellInfo(iso(0)))?.cls.includes('s-checked') && (await js(`const c = ${cell(iso(0))}; return getComputedStyle(c).backgroundColor === 'rgb(230, 227, 220)' && c.children.length === 1`)), JSON.stringify(await cellInfo(iso(0))));
+    check('…and its sentence', (await cellInfo(iso(0)))?.label === `Today, ${WEEKDAY} ${shortIso(iso(0))}. You checked in for a walk or yoga but didn't pick an option.`, (await cellInfo(iso(0)))?.label);
+    check('no estimate sentence on any day', (await js(`return [...document.querySelectorAll('#month-grid .cal-day')].every((c) => !c.getAttribute('aria-label').includes('estimate'))`)));
     if (WEEKDAY !== 'Saturday') check('not a usual workout day → no workout-day line', !(await isShown('workout-day')));
     await makeUser(id, { ...BASE_PROFILE, contraception, lastPeriodStart: iso(-40), workoutDays: ['sat'] });
     await openAs(id);
@@ -748,6 +800,53 @@ try {
   delete eventHandlers['Fetch.requestPaused'];
 
 
+  // ===== 6b2. A real tester's month with only a few check-ins =====
+  // Seeded straight into the temporary data file (past days can't be sent
+  // through the app). Includes the Dec 7 bug: "Do this" on a REST card.
+  console.log('\n— A real tester\'s month, few check-ins —');
+  const few = 'ffffffff-1111-4111-8111-111111111111';
+  await makeUser(few, { ...BASE_PROFILE, lastPeriodStart: iso(-12) });
+  {
+    const data = readDb();
+    const inviteId = data.profiles[few].inviteId;
+    const seed = [[-9, 'run', 'KEEP', 'do_this'], [-6, 'strength', 'REST', 'do_this'], [-4, 'class', 'ADJUST', 'something_else'], [-1, 'run', 'KEEP', null], [0, 'walk_yoga', 'ADJUST', 'rest']];
+    for (const [ago, type, verdict, response] of seed) {
+      const id = `seed-${few}-${ago}`;
+      data.checkins[id] = { id, userId: few, inviteId, date: iso(ago), checkin: { workout: { type } }, recommendation: { verdict }, response, source: 'mock', createdAt: new Date(Date.now() + ago * 86_400_000).toISOString() };
+    }
+    writeFileSync(dbFile, JSON.stringify(data));
+  }
+  await openAs(few);
+  await openMonthTab();
+  await waitFor(() => js(`return !!document.querySelector('#month-grid .s-rested')`));
+  check('"Do this" on a REST card shows as Rested (bug fix), with its sentence',
+    (await cellInfo(iso(-6)))?.cls.includes('s-rested') && (await cellInfo(iso(-6)))?.moon
+      && (await cellInfo(iso(-6)))?.label === `${weekdayOf(iso(-6))}, ${shortIso(iso(-6))}. You planned a strength session and rested, as CycleSync suggested.`, JSON.stringify(await cellInfo(iso(-6))));
+  check('today on a rested day: outline still clearly visible around the deep plum square',
+    (await cellInfo(iso(0)))?.cls.includes('today') && (await cellInfo(iso(0)))?.cls.includes('s-rested')
+      && (await markContrasts()).some((m) => m.d === iso(0) && m.what.startsWith('today') && m.r >= 3 && m.offset >= 1));
+  const fewWeak = (await markContrasts()).filter((m) => m.r < (m.what === 'date' ? 4.5 : 3));
+  check('every date and mark readable here too', fewWeak.length === 0, JSON.stringify(fewWeak));
+  const fewTakeaways = await js(`return [...document.querySelectorAll('#month-takeaways li')].map((li) => li.textContent)`);
+  check('takeaways: followed 2 of the 4 answered (the REST card counts as followed), then the count',
+    fewTakeaways[0] === 'You followed 2 of the 4 recommendations you answered.' && /^5 check-ins since /.test(fewTakeaways[1]), JSON.stringify(fewTakeaways));
+  check('no "most common workout" line for 2 runs of 5 (too weak)', fewTakeaways.length === 2, JSON.stringify(fewTakeaways));
+  const fewWeek = await js(`return [...document.querySelectorAll('#month-week-list li')].map((li) => li.textContent)`);
+  check('"Last 7 days": 4 lines, newest first, plain sentences', JSON.stringify(fewWeek) === JSON.stringify([
+    `Today, ${WEEKDAY} ${shortIso(iso(0))}. You planned a walk or yoga and took a rest day.`,
+    `${weekdayOf(iso(-1))}, ${shortIso(iso(-1))}. You checked in for a run but didn't pick an option.`,
+    `${weekdayOf(iso(-4))}, ${shortIso(iso(-4))}. You planned a class and did something else.`,
+    `${weekdayOf(iso(-6))}, ${shortIso(iso(-6))}. You planned a strength session and rested, as CycleSync suggested.`,
+  ]), JSON.stringify(fewWeek));
+  check('checked in with no tap: a faint grey square, no symbol', (await cellInfo(iso(-1)))?.cls.includes('s-checked')
+    && (await js(`const c = ${cell(iso(-1))}; return getComputedStyle(c).backgroundColor === 'rgb(230, 227, 220)' && c.children.length === 1`)));
+  check('no dots except the period dot anywhere', (await js(`return document.querySelectorAll('#month-grid .cal-dot').length`)) === 0);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+  await sleep(300);
+  check('375px: no sideways scrolling', await js(`return document.documentElement.scrollWidth <= 375`));
+  await shot('month-few-checkins-375');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+
   // ===== 6c. The demo (Build 5) =====
   console.log('\n— The demo —');
   await cdp('Page.navigate', { url: `${BASE}/` });
@@ -766,42 +865,70 @@ try {
   check(`demo is on day 26, est. luteal`, (await text('context-text')) === `${WEEKDAY} · Day 26 · est. luteal`, await text('context-text'));
   check('…so "Your period is due in about 3 days" shows', (await isShown('period-box')) && (await text('period-prompt')) === 'Your period is due in about 3 days. Has it started?', await text('period-prompt'));
   check('"Leave demo" is at least 44px tall', await js(`return document.getElementById('leave-demo').getBoundingClientRect().height >= 44`));
+  check('first visit: the demo note shows at the top of Today',
+    (await isShown('demo-note')) && (await text('demo-note')).startsWith('This is a sample profile. Do a quick check-in, then open Your month to see her last four weeks.')
+      && (await js(`return document.getElementById('tabs').getBoundingClientRect().bottom <= document.getElementById('demo-note').getBoundingClientRect().top && document.getElementById('demo-note').getBoundingClientRect().bottom <= document.getElementById('screen-checkin').getBoundingClientRect().top`)));
+  check('its close button is at least 44px', await js(`const r = document.getElementById('demo-note-close').getBoundingClientRect(); return r.width >= 44 && r.height >= 44`));
+  await shot('demo-0-note');
   check('tabs show under the demo bar', (await isShown('tabs')) && (await js(`return document.getElementById('demo-bar').getBoundingClientRect().bottom <= document.getElementById('tabs').getBoundingClientRect().top`)));
   await shot('demo-1-home');
 
   // "Your month" in the demo: 20 sample check-ins, period markers, takeaways
   await openMonthTab();
+  check('the demo note is only on Today', !(await isShown('demo-note')));
+  await click('tab-today');
+  check('…back on Today it shows again until closed', await isShown('demo-note'));
+  await click('demo-note-close');
+  check('"×" closes it', !(await isShown('demo-note')));
+  await cdp('Page.reload');
+  await waitFor(() => isShown('screen-checkin'));
+  check('…and it stays closed for this demo copy (after a reload)', (await isShown('demo-bar')) && !(await isShown('demo-note')));
+  await openMonthTab();
   check('label shows on "Your month"', await isShown('demo-bar'));
-  check('20 days with a check-in, each with a workout icon and a mark',
-    (await js(`return [...document.querySelectorAll('#month-grid .cal-day')].filter((c) => c.querySelector('.cal-mark') && c.querySelector('.cal-icon').textContent).length`)) === 20);
-  const marks = await js(`return [...document.querySelectorAll('#month-grid .cal-mark')].map((m) => m.textContent).sort().join('')`);
-  check('marks: 14 ✓ Followed it, 4 ⇄ Something else, 2 ☾ Rested', marks === ['✓'.repeat(14), '⇄'.repeat(4), '☾'.repeat(2)].join('').split('').sort().join(''), marks);
-  check('today outlined, no check-in yet', (await cellInfo(iso(0)))?.cls.includes('today') && (await cellInfo(iso(0)))?.mark === '');
-  check('"Period started" 25 days ago, "Next period (est.)" in 3 days',
-    (await cellInfo(iso(-25)))?.date.includes('cal-start') && (await cellInfo(iso(3)))?.date.includes('cal-est'));
+  const fills = await js(`const n = {}; for (const c of document.querySelectorAll('#month-grid .cal-day')) for (const k of ['s-followed', 's-changed', 's-rested', 's-checked']) if (c.classList.contains(k)) n[k] = (n[k] ?? 0) + 1; return JSON.stringify(n)`);
+  check('one fill per day: 14 Followed, 4 Changed, 2 Rested', fills === JSON.stringify({ 's-followed': 14, 's-changed': 4, 's-rested': 2 }), fills);
+  check('no workout emoji or other marks in the squares', (await js(`return document.querySelectorAll('#month-grid .cal-icon, #month-grid .cal-mark').length`)) === 0);
+  check('rested days have a tiny moon', (await js(`return [...document.querySelectorAll('#month-grid .s-rested')].every((c) => c.querySelector('.cal-moon'))`)));
+  const grey = await js(`${CONTRAST_JS} const f = (cls) => getComputedStyle(document.querySelector('#month-grid .' + cls)).backgroundColor;
+    const plain = getComputedStyle(document.querySelector('#month-grid .cal-day:not([class*=" s-"]):not(.future)')).backgroundColor;
+    return [ratio(plain, f('s-changed')), ratio(f('s-changed'), f('s-followed')), ratio(f('s-followed'), f('s-rested'))].map((r) => Math.round(r * 100) / 100)`);
+  check('fills step clearly in lightness (readable in grayscale): plain → Changed → Followed → Rested', grey.every((r) => r >= 1.4), JSON.stringify(grey));
+  check('today outlined, no check-in yet', (await cellInfo(iso(0)))?.cls.includes('today') && !(await cellInfo(iso(0)))?.cls.includes(' s-'));
+  check('"Period started" 25 days ago (a rested day), "Expected" in 3 days',
+    (await cellInfo(iso(-25)))?.period && (await cellInfo(iso(-25)))?.cls.includes('s-rested') && (await cellInfo(iso(3)))?.date.includes('cal-est'));
+  const demoMarks = await markContrasts();
+  const weakDemo = demoMarks.filter((m) => m.r < (m.what === 'date' ? 4.5 : 3));
+  check('every date is readable on its fill (4.5+), every mark visible (3+)', weakDemo.length === 0, JSON.stringify(weakDemo));
+  check('period dot on a rested day (Nov 11-style): white on deep plum',
+    demoMarks.some((m) => m.d === iso(-25) && m.what === 'period dot' && m.r >= 7), JSON.stringify(demoMarks.filter((m) => m.d === iso(-25))));
+  const dotMoon = await js(`const c = ${cell(iso(-25))}; const r = (el) => el.getBoundingClientRect(); return { cell: [r(c).top, r(c).bottom], dot: [r(c.querySelector('.cal-period')).top, r(c.querySelector('.cal-period')).bottom], moon: [r(c.querySelector('.cal-moon')).top, r(c.querySelector('.cal-moon')).bottom] }`);
+  check('period dot and moon on the same day don\'t overlap', dotMoon.dot[1] + 2 <= dotMoon.moon[0], JSON.stringify(dotMoon));
+  check('today\'s outline sits outside the square, on the page', demoMarks.some((m) => m.what.startsWith('today') && m.offset >= 1 && m.r >= 3));
   check('days after today are shown as upcoming', (await cellInfo(iso(1)))?.cls.includes('future'));
   const takeawaysText = await js(`return [...document.querySelectorAll('#month-takeaways li')].map((li) => li.textContent)`);
-  check('3 takeaways: count, followed 14 of 20, both rest days near a period',
-    takeawaysText.length === 3 && /^20 check-ins since /.test(takeawaysText[0]) && takeawaysText[1] === 'You followed 14 of 20 recommendations.'
-      && takeawaysText[2] === 'Both your rest days were in the week before or the start of your period.', JSON.stringify(takeawaysText));
+  check('3 takeaways, strongest first: rest days near a period, followed 14 of 20, the count',
+    takeawaysText.length === 3 && takeawaysText[0] === 'Both your rest days came just before or at the start of your period.'
+      && takeawaysText[1] === 'You followed 14 of 20 recommendations.' && /^20 check-ins since /.test(takeawaysText[2]), JSON.stringify(takeawaysText));
+  const week = await js(`return [...document.querySelectorAll('#month-week-list li')].map((li) => li.textContent)`);
+  check('"Last 7 days" under the calendar: 5 check-ins, newest first, same sentences',
+    (await isShown('month-week')) && week.length === 5 && week[0].startsWith(`${weekdayOf(iso(-1))}, ${shortIso(iso(-1))}. `) && week[1] === `${weekdayOf(iso(-2))}, ${shortIso(iso(-2))}. You planned a class and took a rest day.`
+      && (await js(`return document.getElementById('month-week').getBoundingClientRect().top >= document.getElementById('month-grid').getBoundingClientRect().bottom`)), JSON.stringify(week));
   check('no empty-state line when there are enough check-ins', !(await isShown('month-empty')));
   check('takeaways sit above the calendar, under the date range',
     await js(`const r = (id) => document.getElementById(id).getBoundingClientRect(); return r('month-range').bottom <= r('month-takeaways').top && r('month-takeaways').bottom <= r('month-grid').top`));
   check('"Tap a day for details." until a day is tapped', (await text('month-detail')) === 'Tap a day for details.');
-  check('"Period started" is a plum bar under the date, not a filled circle',
-    await js(`const c = ${cell(iso(-25))}; const bar = c.querySelector('.cal-bar'); const num = c.querySelector('.cal-date');
-      return !!bar && getComputedStyle(bar).backgroundColor === 'rgb(110, 58, 94)' && getComputedStyle(num).backgroundColor === 'rgba(0, 0, 0, 0)' && bar.getBoundingClientRect().top >= num.getBoundingClientRect().bottom - 1`));
-  check('…unlike "Rested", which is a round mark', await js(`return getComputedStyle(document.querySelector('.cal-mark.m-rest')).borderRadius === '9px'`));
-  check('legend shows the same plum bar for "Period started"', await js(`return [...document.querySelectorAll('#month-legend li')].some((li) => li.textContent.includes('Period started') && li.querySelector('.cal-bar'))`));
-  check('"Something else" mark: plum symbol with a plum ring on white (high contrast)',
-    await js(`const m = document.querySelector('.cal-mark.m-else'); const s = getComputedStyle(m); return s.color === 'rgb(110, 58, 94)' && s.backgroundColor === 'rgb(255, 253, 249)' && s.boxShadow.includes('110, 58, 94')`));
-  check('only today has an outline', await js(`return [...document.querySelectorAll('#month-grid .cal-day')].filter((c) => getComputedStyle(c).borderTopWidth === '2px').map((c) => c.dataset.date).join(',')`) === iso(0));
+  check('only today has an outline', await js(`return [...document.querySelectorAll('#month-grid .cal-day')].filter((c) => getComputedStyle(c).outlineStyle !== 'none').map((c) => c.dataset.date).join(',')`) === iso(0));
   await js(`${cell(iso(-25))}.click()`);
   await sleep(100);
   const detail = await text('month-detail');
-  check('tap a day → its details in words', /^\w+, \w+ \d+ · Class · Rested · Period started$/.test(detail), detail);
-  check('the tapped day gets a light tint, not an outline',
-    await js(`const s = getComputedStyle(${cell(iso(-25))}); return s.backgroundColor === 'rgb(228, 235, 221)' && s.boxShadow === 'none' && s.borderTopWidth === '1px'`));
+  check('tap a day → one plain sentence starting with the date, no colons',
+    detail === `${weekdayOf(iso(-25))}, ${shortIso(iso(-25))}. You planned a class and took a rest day. Your period started.` && !detail.includes(':'), detail);
+  check('the tapped day keeps its fill and gets no outline (underlined date instead)',
+    await js(`const c = ${cell(iso(-25))}; const s = getComputedStyle(c); return c.classList.contains('picked') && s.backgroundColor === 'rgb(90, 45, 77)' && s.outlineStyle === 'none' && getComputedStyle(c.querySelector('.cal-date')).textDecorationLine === 'underline'`));
+  await js(`${cell(iso(3))}.click()`);
+  await sleep(100);
+  check('the expected day says it\'s an estimate', (await text('month-detail')) === `${weekdayOf(iso(3))}, ${shortIso(iso(3))}. Your next period may start around this day (estimate).`, await text('month-detail'));
+  await js(`${cell(iso(-25))}.click()`);
   await shot('demo-1b-month');
 
   // Phone width 375px: everything fits, nothing scrolls sideways
@@ -810,7 +937,8 @@ try {
   check('375px: no sideways scrolling', (await js(`return document.documentElement.scrollWidth <= 375`)), await js(`return document.documentElement.scrollWidth`));
   check('375px: all 7 days of a week fit in one row', (await js(`const cs = [...document.querySelectorAll('#month-grid .cal-day')].slice(0, 7).map((c) => c.getBoundingClientRect().top); return cs.every((t) => t === cs[0])`)));
   check('375px: dates and marks are not cut off', await js(`return [...document.querySelectorAll('#month-grid .cal-day')].every((c) => c.scrollWidth <= c.clientWidth + 1)`));
-  check('375px: legend words are readable (13px or more)', await js(`return parseFloat(getComputedStyle(document.querySelector('#month-legend li')).fontSize) >= 13`));
+  check('375px: key words are readable (13px or more)', await js(`return parseFloat(getComputedStyle(document.querySelector('#month-key li')).fontSize) >= 13`));
+  check('375px: the key fits on one row', await js(`const ts = [...document.querySelectorAll('#month-key li')].map((li) => li.getBoundingClientRect().top); const k = document.getElementById('month-key'); return ts.every((t) => t === ts[0]) && k.scrollWidth <= k.clientWidth`));
   await shot('demo-1c-month-375');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await click('tab-today');
@@ -849,8 +977,10 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   check('"See your month →" link under the card', (await isShown('result-month')) && (await text('result-month')) === 'See your month →');
   await click('result-month');
-  await waitFor(async () => (await cellInfo(iso(0)))?.mark === '✓');
-  check('today\'s check-in shows right away: 🏃‍♀️ ✓ Followed it', (await cellInfo(iso(0)))?.icon === '🏃‍♀️' && (await cellInfo(iso(0)))?.label.includes('Run · Followed it'), JSON.stringify(await cellInfo(iso(0))));
+  await waitFor(async () => (await cellInfo(iso(0)))?.cls.includes('s-followed'));
+  check('today\'s check-in shows right away: a Followed square, still outlined',
+    (await cellInfo(iso(0)))?.cls.includes('today') && (await cellInfo(iso(0)))?.label === `Today, ${WEEKDAY} ${shortIso(iso(0))}. You planned a run and followed CycleSync's suggestion.`, JSON.stringify(await cellInfo(iso(0))));
+  check('…and tops "Last 7 days"', (await js(`return document.querySelector('#month-week-list li').textContent`)).startsWith('Today, '));
   check('takeaways update: 21 check-ins, followed 15 of 21',
     (await js(`return [...document.querySelectorAll('#month-takeaways li')].map((li) => li.textContent).join(' | ')`)).includes('You followed 15 of 21 recommendations.'));
   await click('tab-today');

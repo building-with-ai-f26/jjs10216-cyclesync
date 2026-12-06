@@ -31,6 +31,13 @@
         <button type="button" id="tab-today" class="tab">Today</button>
         <button type="button" id="tab-month" class="tab">Your month</button>
       </nav>
+      <!-- Demo only: a first-visit note on Today. Once closed, it stays closed
+           for this demo copy (saved in this browser). ph-no-capture: closing it
+           is not a tracked click (PostHog records the same as before). -->
+      <div id="demo-note" class="demo-note ph-no-capture" hidden>
+        <p>This is a sample profile. Do a quick check-in, then open Your month to see her last four weeks.</p>
+        <button type="button" id="demo-note-close" class="demo-note-close" aria-label="Close this note">×</button>
+      </div>
     </header>
 
     <p id="loading" class="muted">Loading…</p>
@@ -376,6 +383,7 @@
           <!-- Who wrote this card (Build 5): the AI, or the built-in coach. -->
           <p id="result-author" class="rec-author" hidden></p>
         </div>
+        <p class="response-hint">Tap one so your month shows what you did.</p>
         <div id="response-buttons" class="response-buttons">
           <button type="button" class="btn" data-response="do_this">Do this</button>
           <button type="button" class="btn btn-secondary" data-response="original_plan">Original plan</button>
@@ -399,21 +407,23 @@
         <!-- Takeaways first (computed in code, lib/month.js), then the calendar. -->
         <ul id="month-takeaways" class="month-takeaways" hidden></ul>
         <p id="month-empty" class="month-empty" hidden>Check in for a few days to see your month.</p>
+        <!-- The key: one row of labelled chips, right above the calendar. -->
+        <ul id="month-key" class="cal-key-row" aria-label="Key">
+          <li class="key-chip s-followed">Followed</li>
+          <li class="key-chip s-changed">Changed</li>
+          <li class="key-chip s-rested">Rested</li>
+          <li class="key-plain"><span class="key-dot" aria-hidden="true"></span>Period</li>
+          <li id="key-expected" class="key-plain"><span class="key-ring" aria-hidden="true"></span>Expected</li>
+        </ul>
         <div class="cal-head" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
         <div id="month-grid" class="cal-grid"></div>
         <p id="month-detail" class="month-detail" role="status">Tap a day for details.</p>
-        <ul id="month-legend" class="cal-legend">
-          <li><span class="cal-mark m-followed" aria-hidden="true">✓</span>Followed it</li>
-          <li><span class="cal-mark m-kept" aria-hidden="true">↩</span>Kept plan</li>
-          <li><span class="cal-mark m-else" aria-hidden="true">⇄</span>Something else</li>
-          <li><span class="cal-mark m-rest" aria-hidden="true">☾</span>Rested</li>
-          <li><span class="cal-mark m-checked" aria-hidden="true">•</span>Checked in</li>
-          <li><span class="cal-key cal-key-today" aria-hidden="true"></span>Today</li>
-          <li><span class="cal-key cal-key-start" aria-hidden="true"><span class="cal-bar"></span></span>Period started</li>
-          <li id="legend-est"><span class="cal-key cal-key-est" aria-hidden="true"></span>Next period (est.)</li>
-          <li class="cal-legend-wide"><span aria-hidden="true">🏃‍♀️</span> Run · <span aria-hidden="true">🏋️‍♀️</span> Strength · <span aria-hidden="true">🚴‍♀️</span> Class · <span aria-hidden="true">🧘‍♀️</span> Walk or yoga</li>
-        </ul>
         <p id="month-later" class="month-later" hidden></p>
+        <!-- "Last 7 days": the same plain sentences, newest first. Hidden if none. -->
+        <section id="month-week" class="month-week" hidden>
+          <h2>Last 7 days</h2>
+          <ul id="month-week-list"></ul>
+        </section>
         <p id="month-error" class="error" role="alert" hidden></p>
       </div>
     </section>
