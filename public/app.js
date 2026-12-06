@@ -42,10 +42,22 @@ function track(name, props) {
   }
 }
 
+// Tabs (Build 5): "Today" (check-in, card or safety screen) and "Your month".
+// Shown only on those screens, never during setup or "Update my cycle".
+// Switching tabs only shows and hides screens, so her answers are kept.
+const TODAY_SCREENS = ['checkin', 'result', 'safety'];
+let lastTodayScreen = 'checkin';
+
 function showScreen(name) {
   for (const el of document.querySelectorAll('main > section')) el.hidden = true;
   $('loading').hidden = true;
   $(`screen-${name}`).hidden = false;
+  if (TODAY_SCREENS.includes(name)) lastTodayScreen = name;
+  $('tabs').hidden = !(TODAY_SCREENS.includes(name) || name === 'month');
+  if (name === 'month') $('tab-month').setAttribute('aria-current', 'page');
+  else $('tab-month').removeAttribute('aria-current');
+  if (TODAY_SCREENS.includes(name)) $('tab-today').setAttribute('aria-current', 'page');
+  else $('tab-today').removeAttribute('aria-current');
   window.scrollTo(0, 0);
 }
 
@@ -479,7 +491,6 @@ function renderStep() {
   // "Edit my setup", "Update my cycle" and the science panel only before the check-in starts.
   $('home-links').hidden = checkinStarted || index !== 0;
   $('home-science').hidden = $('home-links').hidden;
-  $('history').hidden = $('home-links').hidden || !historyLoaded;
   $('workout-day').hidden = $('home-links').hidden || $('workout-day').dataset.usual !== 'true';
 
   // Coming back to a tap-to-answer question she already answered: show
@@ -533,7 +544,6 @@ checkinForm.addEventListener('change', (event) => {
     checkinStarted = true;
     $('home-links').hidden = true;
     $('home-science').hidden = true;
-    $('history').hidden = true;
     $('workout-day').hidden = true;
     track('checkin_started');
   }
@@ -696,7 +706,6 @@ function showSafety(rules) {
 $('safety-back').addEventListener('click', () => {
   resetCheckin();
   showScreen('checkin');
-  loadHistory();
 });
 
 // ---------- Recommendation card ----------
@@ -778,58 +787,114 @@ $('result-new').addEventListener('click', () => {
   currentCheckinId = null;
   resetCheckin();
   showScreen('checkin');
-  loadHistory();
 });
 
-// ---------- "Past 4 weeks" (home screen, Build 5) ----------
-// One square per day for the last 28 days, oldest first, today outlined.
-// The colour (and shape) says what she tapped on that day's card. Read only:
-// GET /api/history sends just the date, verdict and response of each check-in.
-let historyLoaded = false;
-const HISTORY_CLASS = { do_this: 'sq-do_this', rest: 'sq-rest', original_plan: 'sq-other', something_else: 'sq-other' };
-const HISTORY_WORDS = { do_this: 'did it', rest: 'rested', original_plan: 'original plan', something_else: 'something else' };
+$('result-month').addEventListener('click', () => openMonth());
+
+// ---------- Tabs and "Your month" (Build 5) ----------
+$('tab-today').addEventListener('click', () => showScreen(lastTodayScreen));
+$('tab-month').addEventListener('click', () => openMonth());
+
+// A calendar of her check-ins and period dates, plus short takeaways. Everything
+// comes from GET /api/history (computed in code by lib/month.js), fetched fresh
+// each time the tab opens, so today's check-in shows as soon as it's done.
+const WORKOUTS = {
+  run: ['🏃‍♀️', 'Run'], strength: ['🏋️‍♀️', 'Strength'], class: ['🚴‍♀️', 'Class'], walk_yoga: ['🧘‍♀️', 'Walk or yoga'],
+};
+// [mark, CSS class, words]. Checked in with no button tapped → "Checked in".
+const MARKS = {
+  do_this: ['✓', 'm-followed', 'Followed it'],
+  original_plan: ['↩', 'm-kept', 'Kept plan'],
+  something_else: ['⇄', 'm-else', 'Something else'],
+  rest: ['☾', 'm-rest', 'Rested'],
+  none: ['•', 'm-checked', 'Checked in'],
+};
+const DEFAULT_DETAIL = 'Tap a day for details.';
+
+async function openMonth() {
+  showScreen('month');
+  track('month_viewed');
+  $('month-error').hidden = true;
+  try {
+    const { ok, data } = await api(`/api/history?userId=${userId}&today=${todayLocal()}`);
+    if (!ok) throw new Error(data.error);
+    renderMonth(data);
+  } catch (err) {
+    if (err instanceof InviteRequired) return;
+    $('month-error').textContent = err instanceof NetworkError ? problemMessage(err) : 'Could not load your month. Please try again.';
+    $('month-error').hidden = false;
+  }
+}
+
+function shortDate(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function renderMonth(view) {
+  const byDate = new Map(view.days.map((c) => [c.date, c]));
+  $('month-range').textContent = `${shortDate(view.start)} – ${shortDate(view.end)}`;
+  const cells = [];
+  for (let date = view.start; date <= view.end; date = addDays(date, 1)) {
+    const c = byDate.get(date);
+    const words = [];
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = 'cal-day';
+    cell.dataset.date = date;
+    if (date === view.today) { cell.classList.add('today'); words.push('Today'); }
+    if (date > view.today) cell.classList.add('future');
+
+    const day = Number(date.slice(8));
+    const num = document.createElement('span');
+    num.className = 'cal-date';
+    num.textContent = day === 1 || date === view.start ? shortDate(date) : String(day);
+    if (date === view.periodStart) { num.classList.add('cal-start'); words.push('Period started'); }
+    if (date === view.nextPeriodEst) { num.classList.add('cal-est'); words.push('Next period (est.)'); }
+    cell.append(num);
+
+    if (c) {
+      const [emoji, workoutWords] = WORKOUTS[c.workout] ?? ['', 'Workout'];
+      const icon = document.createElement('span');
+      icon.className = 'cal-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = emoji;
+      const [mark, cls, markWords] = MARKS[c.response] ?? MARKS.none;
+      const badge = document.createElement('span');
+      badge.className = `cal-mark ${cls}`;
+      badge.setAttribute('aria-hidden', 'true');
+      badge.textContent = mark;
+      cell.append(icon, badge);
+      words.unshift(workoutWords, markWords);
+    }
+    const detail = `${friendlyDate(date)}${words.length ? ` · ${words.join(' · ')}` : ''}`;
+    cell.setAttribute('aria-label', detail);
+    cell.addEventListener('click', () => {
+      for (const other of $('month-grid').children) other.classList.toggle('picked', other === cell);
+      $('month-detail').textContent = detail;
+    });
+    cells.push(cell);
+  }
+  $('month-grid').replaceChildren(...cells);
+  $('month-detail').textContent = DEFAULT_DETAIL;
+
+  // Hidden whenever the app hides the phase today (lib/month.js decides).
+  $('legend-est').hidden = !view.nextPeriodEst;
+  $('month-later').hidden = !view.nextPeriodLater;
+  $('month-later').textContent = view.nextPeriodLater ? `Next period est. ${shortDate(view.nextPeriodLater)}.` : '';
+
+  $('month-takeaways').replaceChildren(...view.takeaways.map((t) => {
+    const li = document.createElement('li');
+    li.textContent = t;
+    return li;
+  }));
+  $('month-takeaways').hidden = view.takeaways.length === 0;
+  $('month-empty').hidden = view.enough;
+}
 
 function addDays(iso, n) {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
-
-async function loadHistory() {
-  try {
-    const { ok, data } = await api(`/api/history?userId=${userId}&today=${todayLocal()}`);
-    if (!ok) return;
-    renderHistory(data);
-  } catch {
-    // The history is extra: if it can't load, the check-in still works.
-  }
-}
-
-function renderHistory({ since, today, days }) {
-  const byDate = new Map(days.map((c) => [c.date, c]));
-  const squares = [];
-  for (let date = since; date <= today; date = addDays(date, 1)) {
-    const c = byDate.get(date);
-    const sq = document.createElement('span');
-    sq.className = `sq ${c ? HISTORY_CLASS[c.response] ?? 'sq-none' : 'sq-empty'}${date === today ? ' sq-today' : ''}`;
-    sq.title = `${friendlyDate(date)}: ${c ? HISTORY_WORDS[c.response] ?? 'checked in' : 'no check-in'}`;
-    squares.push(sq);
-  }
-  $('history-grid').replaceChildren(...squares);
-
-  const count = (...responses) => days.filter((c) => responses.includes(c.response)).length;
-  const parts = [
-    [count('do_this'), 'did it'],
-    [count('original_plan', 'something_else'), 'original plan or something else'],
-    [count('rest'), 'rested'],
-  ].filter(([n]) => n > 0).map(([n, words]) => `${n} ${words}`);
-  const total = days.length;
-  const summary = total === 0
-    ? 'No check-ins yet. Your check-ins will show up here.'
-    : `${total} check-in${total === 1 ? '' : 's'}${parts.length ? `: ${parts.join(', ')}` : ''}.`;
-  $('history-summary').textContent = summary;
-  $('history-grid').setAttribute('aria-label', `Past 4 weeks. ${summary}`);
-  historyLoaded = true;
-  $('history').hidden = $('home-links').hidden;
 }
 
 // ---------- "The science behind CycleSync" (setup and home screens) ----------
@@ -865,7 +930,6 @@ async function start() {
   renderContext();
   resetCheckin();
   showScreen('checkin');
-  loadHistory();
 }
 
 start().catch((err) => {

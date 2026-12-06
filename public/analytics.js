@@ -22,6 +22,7 @@
     response_tapped: ['workout_type', 'response'],
     science_opened: ['screen'], // not health: which screen the science panel was opened on
     demo_started: [], // a visitor tapped "Try the demo" and got their own demo copy
+    month_viewed: [], // the "Your month" tab was opened (no health data)
   };
   // The only values those properties may have.
   const ALLOWED_VALUES = {

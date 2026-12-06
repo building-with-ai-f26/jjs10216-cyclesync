@@ -222,7 +222,7 @@ test('storage choice: secret key → Supabase; laptop → local file; Vercel wit
   assert.equal(storageMode({ VERCEL: '1' }), 'missing');
 });
 
-// ---------- Build 5: demo copies and "Past 4 weeks" ----------
+// ---------- Build 5: demo copies and "Your month" ----------
 test('Supabase: a demo copy is one call to create_demo_copy, with the sample rows in the shape the SQL reads', async () => {
   const sent = [];
   const fetchFn = async (url, options) => { sent.push({ url, body: JSON.parse(options.body) }); return new Response(JSON.stringify('ok')); };
@@ -244,13 +244,13 @@ test('Supabase: a demo copy is one call to create_demo_copy, with the sample row
   });
 });
 
-test('Supabase: history asks only for the date, response and verdict of her own check-ins', async () => {
+test('Supabase: history asks only for the date, response, verdict and workout type of her own check-ins', async () => {
   const urls = [];
-  const fetchFn = async (url) => { urls.push(url); return new Response(JSON.stringify([{ checkin_date: '2026-11-20', response: 'rest', verdict: 'REST' }])); };
+  const fetchFn = async (url) => { urls.push(url); return new Response(JSON.stringify([{ checkin_date: '2026-11-20', response: 'rest', verdict: 'REST', workout: 'run' }])); };
   const db = createSupabaseDb({ url: URL_, key: KEY, fetchFn });
   const userId = randomUUID();
-  assert.deepEqual(await db.listCheckins(userId, '2026-11-09'), [{ date: '2026-11-20', verdict: 'REST', response: 'rest' }]);
-  assert.equal(urls[0], `${URL_}/rest/v1/checkins?select=checkin_date,response,verdict:data->recommendation->>verdict&user_id=eq.${userId}&checkin_date=gte.2026-11-09&order=created_at.asc`);
+  assert.deepEqual(await db.listCheckins(userId, '2026-11-09'), [{ date: '2026-11-20', verdict: 'REST', response: 'rest', workout: 'run' }]);
+  assert.equal(urls[0], `${URL_}/rest/v1/checkins?select=checkin_date,response,verdict:data->recommendation->>verdict,workout:data->checkin->workout->>type&user_id=eq.${userId}&checkin_date=gte.2026-11-09&order=created_at.asc`);
   assert.deepEqual(await db.listCheckins('not-an-id', '2026-11-09'), []);
   assert.equal(urls.length, 1, 'a bad ID never reaches the database');
 });

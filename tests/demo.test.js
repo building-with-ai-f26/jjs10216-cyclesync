@@ -1,5 +1,5 @@
 // The demo path (Build 5): "Try the demo" gives each visitor their own fresh
-// copy of a made-up sample profile. Also the "Past 4 weeks" history route.
+// copy of a made-up sample profile. Also the "Your month" history route.
 //
 // Uses a temporary data file, set BEFORE anything from lib/ is imported, so
 // the real data/cyclesync-db.json is never touched.
@@ -234,7 +234,7 @@ test('a revoked demo copy stops working like any revoked link', async () => {
   assert.equal((await res.json()).invite, 'invalid');
 });
 
-// ---------- GET /api/history ("Past 4 weeks", everyone) ----------
+// ---------- GET /api/history ("Your month", everyone) ----------
 
 test('history: no invite → 401; bad input → 400', async () => {
   assert.equal((await get(api.history, { userId: realUser, today })).status, 401);
@@ -242,25 +242,35 @@ test('history: no invite → 401; bad input → 400', async () => {
   assert.equal((await get(api.history, { userId: realUser, today: '2020-01-01' }, realCode)).status, 400);
 });
 
-test('history: the last 28 days, one entry per day, only date, verdict and response', async () => {
+test('history: the demo month, one entry per day, only date, verdict, response and workout type', async () => {
   const { userId, code } = await startDemo();
   const res = await get(api.history, { userId, today }, code);
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.equal(body.since, demo.daysBefore(today, 27));
+  assert.ok(body.start <= demo.daysBefore(today, 27), 'at least the last 4 weeks');
+  assert.equal(new Date(`${body.start}T00:00:00Z`).getUTCDay(), 0, 'starts on a Sunday');
   assert.equal(body.today, today);
+  assert.equal(body.periodStart, demo.daysBefore(today, 25));
+  assert.equal(body.nextPeriodEst, demo.daysBefore(today, -3), 'day 26 of 28 → next period in 3 days');
+  assert.ok(body.end >= body.nextPeriodEst, 'the next expected start is on the calendar');
   assert.equal(body.days.length, 20);
   for (const day of body.days) {
-    assert.deepEqual(Object.keys(day).sort(), ['date', 'response', 'verdict']);
+    assert.deepEqual(Object.keys(day).sort(), ['date', 'response', 'verdict', 'workout']);
+    assert.ok(['run', 'strength', 'class', 'walk_yoga'].includes(day.workout));
   }
-  assert.doesNotMatch(JSON.stringify(body), /cramps|energy|symptoms|headline|luteal|menstrual/);
+  assert.deepEqual(body.takeaways, [
+    `20 check-ins since ${new Date(`${body.start}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}.`,
+    'You followed 14 of 20 recommendations.',
+    'Both your rest days were in the week before or the start of your period.',
+  ]);
+  assert.doesNotMatch(JSON.stringify(body), /cramps|energy|symptoms|sleep|headline|luteal|menstrual|soreness/);
 
   // Today's check-in shows up; two on one day → only the latest counts.
   await post(api.checkin, { userId, today, checkin: easyRun }, code);
   await post(api.checkin, { userId, today, checkin: heavyFlow }, code);
   const after = await (await get(api.history, { userId, today }, code)).json();
   assert.equal(after.days.length, 21);
-  assert.deepEqual(after.days.at(-1), { date: today, verdict: null, response: null });
+  assert.deepEqual(after.days.at(-1), { date: today, verdict: null, response: null, workout: 'run' });
 });
 
 test('history works for real testers too', async () => {

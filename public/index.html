@@ -25,6 +25,12 @@
         <span>Demo profile · sample data</span>
         <button type="button" id="leave-demo" class="link-btn demo-leave">Leave demo</button>
       </p>
+      <!-- Tabs (Build 5): on the check-in, card, safety and "Your month" screens.
+           Hidden during setup and "Update my cycle". Switching keeps her answers. -->
+      <nav id="tabs" class="tabs" aria-label="Sections" hidden>
+        <button type="button" id="tab-today" class="tab">Today</button>
+        <button type="button" id="tab-month" class="tab">Your month</button>
+      </nav>
     </header>
 
     <p id="loading" class="muted">Loading…</p>
@@ -316,19 +322,6 @@
         <button type="button" id="edit-setup" class="btn btn-secondary">Edit my setup</button>
         <button type="button" id="update-cycle" class="btn btn-secondary">Update my cycle</button>
       </div>
-      <!-- PAST 4 WEEKS (Build 5): one square per day, coloured by what she tapped.
-           Read only, home screen only, before her first answer. Not sent to the AI. -->
-      <section id="history" class="history ph-no-capture" aria-labelledby="history-title" hidden>
-        <h2 id="history-title" class="history-title">Past 4 weeks</h2>
-        <div id="history-grid" class="history-grid" role="img"></div>
-        <p id="history-summary" class="history-summary"></p>
-        <ul class="history-legend" aria-hidden="true">
-          <li><span class="sq sq-do_this"></span>Did it</li>
-          <li><span class="sq sq-other"></span>Original plan or something else</li>
-          <li><span class="sq sq-rest"></span>Rested</li>
-          <li><span class="sq sq-none"></span>Checked in</li>
-        </ul>
-      </section>
       <div id="home-science" class="science-slot" data-screen="home"></div>
     </section>
 
@@ -386,7 +379,36 @@
         <p id="response-saved" class="saved-msg" role="status" hidden></p>
         <p id="response-error" class="error" role="alert" hidden></p>
       </div>
+      <button type="button" id="result-month" class="link-btn">See your month →</button>
       <button type="button" id="result-new" class="link-btn link-quiet">Start a new check-in</button>
+    </section>
+
+    <!-- YOUR MONTH (Build 5): a calendar of her check-ins and period dates, plus
+         short takeaways computed in code (lib/month.js). Read only, never sent to
+         the AI. ph-no-capture keeps it out of PostHog replays and click tracking. -->
+    <section id="screen-month" hidden>
+      <h1>Your month</h1>
+      <div id="month-body" class="ph-no-capture">
+        <p id="month-range" class="month-range"></p>
+        <div class="cal-head" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+        <div id="month-grid" class="cal-grid"></div>
+        <p id="month-detail" class="month-detail" role="status">Tap a day for details.</p>
+        <ul id="month-legend" class="cal-legend">
+          <li><span class="cal-mark m-followed" aria-hidden="true">✓</span>Followed it</li>
+          <li><span class="cal-mark m-kept" aria-hidden="true">↩</span>Kept plan</li>
+          <li><span class="cal-mark m-else" aria-hidden="true">⇄</span>Something else</li>
+          <li><span class="cal-mark m-rest" aria-hidden="true">☾</span>Rested</li>
+          <li><span class="cal-mark m-checked" aria-hidden="true">•</span>Checked in</li>
+          <li><span class="cal-key cal-key-today" aria-hidden="true"></span>Today</li>
+          <li><span class="cal-key cal-key-start" aria-hidden="true"></span>Period started</li>
+          <li id="legend-est"><span class="cal-key cal-key-est" aria-hidden="true"></span>Next period (est.)</li>
+          <li class="cal-legend-wide"><span aria-hidden="true">🏃‍♀️</span> Run · <span aria-hidden="true">🏋️‍♀️</span> Strength · <span aria-hidden="true">🚴‍♀️</span> Class · <span aria-hidden="true">🧘‍♀️</span> Walk or yoga</li>
+        </ul>
+        <p id="month-later" class="month-later" hidden></p>
+        <ul id="month-takeaways" class="month-takeaways" hidden></ul>
+        <p id="month-empty" class="month-empty" hidden>Check in for a few days to see your month.</p>
+        <p id="month-error" class="error" role="alert" hidden></p>
+      </div>
     </section>
 
     <!-- PRIVACY NOTE (Plan.md B3-6). Shown under every screen. No health data in it. -->

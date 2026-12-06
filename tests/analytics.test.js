@@ -129,6 +129,14 @@ test('demo visits: every event carries demo: true, and nothing about health', ()
   assert.doesNotMatch(JSON.stringify(sent), HEALTH_WORDS);
 });
 
+test('month_viewed carries nothing, even if health data is passed in', () => {
+  const { a, sent, config, fake } = loadAnalytics();
+  config.loaded(fake);
+  a.track('month_viewed', { ...HEALTH, workout_type: 'run', response: 'rest' });
+  const own = Object.fromEntries(Object.entries(sent[0].properties).filter(([k]) => !['token', 'distinct_id'].includes(k)));
+  assert.deepEqual(own, { source: 'app' });
+});
+
 test('the demo tag is only ever true: any other value is removed, on every kind of event', () => {
   const { config } = loadAnalytics();
   for (const event of ['$pageview', '$autocapture', 'checkin_started', 'response_tapped']) {
@@ -174,9 +182,9 @@ test('PostHog settings: replay on, inputs masked, health screens blocked, no hea
   assert.equal(config.enable_recording_console_log, false);
 });
 
-test('app.js only sends the four funnel events, science_opened and demo_started, through analytics.js', () => {
+test('app.js only sends the four funnel events, science_opened, demo_started and month_viewed, through analytics.js', () => {
   const names = [...appJs.matchAll(/\btrack\('([a-z_]+)'/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(names)].sort(), ['checkin_completed', 'checkin_started', 'demo_started', 'response_tapped', 'result_shown', 'science_opened']);
+  assert.deepEqual([...new Set(names)].sort(), ['checkin_completed', 'checkin_started', 'demo_started', 'month_viewed', 'response_tapped', 'result_shown', 'science_opened']);
   assert.doesNotMatch(appJs, /\bposthog\s*[.?[]/, 'app.js never talks to PostHog directly');
   // The properties passed are only workout_type and response.
   for (const [, props] of appJs.matchAll(/\btrack\('[a-z_]+',\s*\{([^}]*)\}/g)) {
@@ -194,7 +202,7 @@ test('science_opened carries only which screen (setup or home), nothing else', (
 });
 
 test('health screens, the safety screen and the card are hidden from replays (ph-no-capture)', () => {
-  const ids = ['onboarding-form', 'period-box', 'checkin-form', 'cycle-message', 'cycle-summary', 'cycle-form', 'screen-safety', 'result-body', 'history'];
+  const ids = ['onboarding-form', 'period-box', 'checkin-form', 'cycle-message', 'cycle-summary', 'cycle-form', 'screen-safety', 'result-body', 'month-body'];
   for (const id of ids) {
     const tag = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`));
     assert.ok(tag, `${id} exists`);
