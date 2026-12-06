@@ -185,6 +185,23 @@ test('a browser ID that already has a setup is refused, and that setup is unchan
   assert.equal(realRows(), before);
 });
 
+test('database failure → 503 with a clear JSON message, not a bare server error', async () => {
+  const saved = readFileSync(file, 'utf8');
+  writeFileSync(file, '{ this is not json'); // stands in for "no database" / "database down"
+  const errors = [];
+  const original = console.error;
+  console.error = (msg) => errors.push(String(msg));
+  try {
+    const res = await post(api.demo, { userId: randomUUID(), today });
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).error, "The demo isn't available right now. Please try again in a few minutes.");
+    assert.match(errors.join(' '), /demo copy failed/, 'the reason goes to the server log');
+  } finally {
+    console.error = original;
+    writeFileSync(file, saved);
+  }
+});
+
 test('bad input is refused before anything is saved', async () => {
   const count = () => Object.keys(read().invites).length;
   const n = count();

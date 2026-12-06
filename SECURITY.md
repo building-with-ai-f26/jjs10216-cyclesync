@@ -145,7 +145,7 @@ Details and evidence for each are below.
 Strangers (Demo Day QR code, "someone else can complete the workflow unassisted") can now try CycleSync without a personal link.
 
 - **What it is:** with no saved code and no `?code=`, the app shows a welcome screen with "Try the demo". `POST /api/demo` gives that visitor their **own** fresh copy: a new invite with `is_demo = true`, a made-up "Demo profile", and 20 made-up check-ins from the past 4 weeks (`lib/demo.js`). The browser then uses that copy's code like a personal link. There's no shared demo account, so visitors never see each other's check-ins.
-- **The one open route:** `/api/demo` is the only route that works without an invite. It only creates a copy, and it never returns anyone's data. It checks the browser ID and date, refuses a browser ID that already has a setup (409, so an existing profile is never replaced), and saves only the hash of the new code.
+- **The one open route:** `/api/demo` is the only route that works without an invite. It only creates a copy, and it never returns anyone's data. It checks the browser ID and date, refuses a browser ID that already has a setup (409, so an existing profile is never replaced), and saves only the hash of the new code. If the database can't be reached, it returns 503 with a clear JSON message and writes the reason (never the key) to the server log. This was added after a preview without the database key showed only "Something went wrong" (Dec 6).
 - **Limits:**
 
   | Limit | Value | Where |

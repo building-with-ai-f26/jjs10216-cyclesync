@@ -118,3 +118,16 @@ test('"today" from the browser must be a real date close to now', () => {
   assert.equal(isValidToday('2026-02-30', now), false);
   assert.equal(isValidToday(null, now), false);
 });
+
+// ---------- Days until the next period (Build 5: the period prompt's wording) ----------
+test('days until the next expected period: same rule as the phase', async () => {
+  const base = { cycleLength: 28, contraception: 'no' };
+  const at = (cycleDay, extra = {}) => cycleContext({ ...base, lastPeriodStart: '2026-11-01', ...extra }, new Date(Date.UTC(2026, 10, cycleDay)).toISOString().slice(0, 10));
+  assert.equal(at(26).daysUntilPeriod, 3);
+  assert.equal(at(27).daysUntilPeriod, 2);
+  assert.equal(at(28).daysUntilPeriod, 1, 'last day of the cycle → tomorrow');
+  assert.equal(at(4).daysUntilPeriod, 25);
+  assert.equal(at(29).daysUntilPeriod, null, 'late → no estimate');
+  assert.equal(at(26, { contraception: 'yes' }).daysUntilPeriod, null);
+  assert.equal(at(26, { contraception: 'prefer_not_to_say' }).daysUntilPeriod, null);
+});

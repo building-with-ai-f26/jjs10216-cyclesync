@@ -151,7 +151,11 @@
            At other times, "Update my cycle" (bottom of the page) covers it. -->
       <div id="period-box" class="period-box ph-no-capture" hidden>
         <p id="period-prompt" class="period-prompt"></p>
-        <button type="button" id="period-start" class="period-btn">Yes, it started today</button>
+        <div id="period-answers" class="row">
+          <button type="button" id="period-start" class="period-btn">Yes, it started today</button>
+          <!-- Hides this prompt for the rest of today only (Build 5). -->
+          <button type="button" id="period-not-yet" class="period-btn period-btn-quiet">Not yet</button>
+        </div>
         <div id="period-confirm" class="period-confirm" hidden>
           <p id="period-confirm-text" class="period-confirm-text"></p>
           <div class="row">
@@ -369,6 +373,8 @@
           <p id="result-prescription" class="rec-prescription"></p>
           <p id="result-reason" class="rec-reason"></p>
           <p id="result-tip" class="rec-tip" hidden></p>
+          <!-- Who wrote this card (Build 5): the AI, or the built-in coach. -->
+          <p id="result-author" class="rec-author" hidden></p>
         </div>
         <div id="response-buttons" class="response-buttons">
           <button type="button" class="btn" data-response="do_this">Do this</button>
@@ -390,6 +396,9 @@
       <h1>Your month</h1>
       <div id="month-body" class="ph-no-capture">
         <p id="month-range" class="month-range"></p>
+        <!-- Takeaways first (computed in code, lib/month.js), then the calendar. -->
+        <ul id="month-takeaways" class="month-takeaways" hidden></ul>
+        <p id="month-empty" class="month-empty" hidden>Check in for a few days to see your month.</p>
         <div class="cal-head" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
         <div id="month-grid" class="cal-grid"></div>
         <p id="month-detail" class="month-detail" role="status">Tap a day for details.</p>
@@ -400,13 +409,11 @@
           <li><span class="cal-mark m-rest" aria-hidden="true">☾</span>Rested</li>
           <li><span class="cal-mark m-checked" aria-hidden="true">•</span>Checked in</li>
           <li><span class="cal-key cal-key-today" aria-hidden="true"></span>Today</li>
-          <li><span class="cal-key cal-key-start" aria-hidden="true"></span>Period started</li>
+          <li><span class="cal-key cal-key-start" aria-hidden="true"><span class="cal-bar"></span></span>Period started</li>
           <li id="legend-est"><span class="cal-key cal-key-est" aria-hidden="true"></span>Next period (est.)</li>
           <li class="cal-legend-wide"><span aria-hidden="true">🏃‍♀️</span> Run · <span aria-hidden="true">🏋️‍♀️</span> Strength · <span aria-hidden="true">🚴‍♀️</span> Class · <span aria-hidden="true">🧘‍♀️</span> Walk or yoga</li>
         </ul>
         <p id="month-later" class="month-later" hidden></p>
-        <ul id="month-takeaways" class="month-takeaways" hidden></ul>
-        <p id="month-empty" class="month-empty" hidden>Check in for a few days to see your month.</p>
         <p id="month-error" class="error" role="alert" hidden></p>
       </div>
     </section>
@@ -416,12 +423,12 @@
       <details id="privacy" class="panel">
         <summary>About your data</summary>
         <div class="panel-body privacy-body">
-          <p><strong>What's collected:</strong> your setup answers (when your last period started, your typical cycle length, whether you use hormonal contraception, two questions about your usual patterns, your usual workout days and your goal), each check-in, the recommendation you got, and which button you tapped. No name, email or account: you're a random ID linked to your personal invite.</p>
-          <p><strong>AI:</strong> to write your recommendation, your check-in answers and cycle day are sent to an AI model (through OpenRouter). Your ID and invite aren't sent.</p>
-          <p><strong>Analytics:</strong> PostHog records page visits, a few button clicks and screen recordings so I can improve the app. Your health answers and recommendations are hidden in those recordings and are never sent to PostHog.</p>
-          <p><strong>Where it's stored:</strong> a Supabase database in the US. Only the app's server can read it.</p>
-          <p><strong>Deleting it:</strong> all data is deleted when the semester ends, by December 31, 2026. To delete yours sooner, message Julia.</p>
-          <p><strong>The demo:</strong> "Try the demo" gives you your own copy of a made-up sample profile. Its cycle and past check-ins are invented, and no one else sees your copy. Your demo check-in answers are saved with it and sent to the AI like any check-in. Analytics from the demo are marked as demo. All demo copies are deleted after Demo Day.</p>
+          <p>CycleSync saves the answers from your setup (when your last period started, your usual cycle length, whether you use hormonal contraception, two questions about how your cycle usually affects you, your workout days and your goal). It also saves each check-in, the recommendation you got and which button you tapped.</p>
+          <p>There's no name, email or password. You're just a random ID tied to your personal link.</p>
+          <p>To write your recommendation, your check-in answers and cycle day go to an AI model through OpenRouter. Your ID and link never do.</p>
+          <p>I use PostHog to see how people move through the app, including a few button taps and screen recordings, so I can fix what's confusing. Your health answers and recommendations are hidden in those recordings and never sent to PostHog.</p>
+          <p>Everything is stored in a Supabase database in the US. Only the app's server and I can access it. It's all deleted by December 31, 2026, when the semester ends. If you want yours deleted sooner, just message Julia.</p>
+          <p>Trying the demo? You get your own copy of a made-up profile. Her cycle and past check-ins are invented, and no one else sees your copy. What you enter in your check-in is saved with it and sent to the AI like any check-in. Demo visits are marked as demo in PostHog, and every demo copy is deleted after Demo Day.</p>
           <p>CycleSync gives workout suggestions, not medical advice.</p>
         </div>
       </details>
@@ -434,10 +441,10 @@
     <details class="panel science">
       <summary>ⓘ The science behind CycleSync</summary>
       <div class="panel-body">
-        <p><strong>How you feel comes first.</strong> Research finds that cycle phase has only small effects on performance, and they vary a lot from woman to woman. So your energy, sleep, symptoms and soreness drive the recommendation.</p>
-        <p><strong>Your cycle is context, not a rule.</strong> Your cycle day and estimated phase are shown for context. CycleSync isn't designed to say a phase makes a workout better or worse.</p>
-        <p><strong>Safety rules always come first.</strong> Signs like very heavy bleeding or unusual pain are checked by fixed rules before any AI is used, and those rules override the AI.</p>
-        <p><strong>Not medical advice.</strong> CycleSync is a workout check-in, not a doctor. If something feels wrong, talk to a health professional.</p>
+        <p>Studies find your cycle phase has only a small effect on performance on average, and it varies a lot from one woman to the next. That's why CycleSync starts with how you actually feel today, meaning your energy, sleep, symptoms and soreness.</p>
+        <p>Your cycle day and phase are there for context. CycleSync won't tell you a workout is better or worse just because of your phase.</p>
+        <p>Some things always override the AI. If you report something like very heavy bleeding or unusual pain, fixed safety rules catch it before any AI is used.</p>
+        <p>CycleSync is a workout check-in, not a doctor. If something feels off, talk to a health professional.</p>
       </div>
     </details>
   </template>
