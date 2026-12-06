@@ -508,7 +508,14 @@ input:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
 .month-takeaways { margin: 0 0 16px; padding-left: 20px; }
 .month-takeaways li + li { margin-top: 6px; }
 .month-empty { margin: 0 0 16px; padding: 12px 14px; border-radius: 12px; background: var(--sage-tint); font-weight: 600; }
-#result-month { margin-top: 16px; }
+/* "You're set for today": text (inside ph-no-capture) + buttons, one panel. */
+.done-panel { margin: 4px 0 0; padding: 16px 16px 4px; border-radius: 16px 16px 0 0; background: var(--sage-tint); }
+.done-panel h2 { margin: 0 0 8px; font-size: 19px; color: var(--plum); }
+.done-panel p { margin: 0 0 6px; }
+.done-choice { font-weight: 700; }
+.done-small { font-size: 14px; color: var(--text); }
+.done-actions { padding: 8px 16px 12px; border-radius: 0 0 16px 16px; background: var(--sage-tint); }
+.done-actions #done-redo { display: block; margin: 8px auto 0; }
 
 /* ---------- Recommendation card ---------- */
 .result-context { margin: 0 0 8px; color: var(--muted); font-weight: 600; font-size: 15px; }
@@ -569,6 +576,8 @@ input:focus-visible { outline: 2px solid var(--plum); outline-offset: 2px; }
 .response-buttons [data-response="do_this"] { min-height: 52px; font-size: 17px; margin-bottom: 4px; }
 .response-buttons .btn-secondary { font-weight: 500; }
 /* The one she tapped: same "selected" look as the check-in answers */
+/* After she picks: every unpicked button in the plain outline style. */
+.response-buttons.answered .btn:not(.chosen) { background: var(--card); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
 .response-buttons .btn.chosen {
   background: var(--plum-tint);
   border: 1px solid var(--plum);

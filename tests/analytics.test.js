@@ -220,7 +220,7 @@ test('result screen: card and response buttons hidden, "Start a new check-in" ou
   assert.doesNotMatch(section, /ph-no-capture/);
   const open = html.indexOf('id="result-body"');
   const newBtn = html.indexOf('id="result-new"');
-  for (const id of ['result-context', 'result-verdict', 'result-headline', 'result-prescription', 'result-reason', 'result-tip', 'response-buttons', 'response-saved', 'response-error']) {
+  for (const id of ['result-context', 'result-verdict', 'result-headline', 'result-prescription', 'result-reason', 'result-tip', 'response-buttons', 'response-error', 'done-panel']) {
     const at = html.indexOf(`id="${id}"`);
     assert.ok(open < at && at < newBtn, `${id} is inside #result-body`);
   }
