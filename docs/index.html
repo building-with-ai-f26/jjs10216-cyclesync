@@ -175,12 +175,16 @@
     <section id="live-demo">
       <h2>Product Showcase (Prototype / Live App / 2-Min Video)</h2>
       <p><a class="btn" href="https://jjs10216-cyclesync.vercel.app">Try the live app →</a></p>
-      <p class="meta">The app is invite-only for testers, because it stores health data and every check-in uses paid AI. To try it, ask me for a personal invite link.</p>
+      <p class="meta">Anyone can try it. Open the live app and tap Try the demo to get your own copy of a made-up sample profile with four weeks of sample history. Friends testing with a personal link use their own account.</p>
       <p>
-        <strong>Current Status:</strong> Build 4: live on Vercel for invited testers, with the AI's recommendations improved through a 10-case before/after test (my scores went from 78/90 to 87/90). Safety rules are still checked in code, and data is saved in Supabase.<br />
-        <strong>Demo:</strong> A recommendation card from the Build 3 app (test data):
+        <strong>Current Status:</strong> Build 5: live on Vercel. Anyone can try a demo with sample data, and invited testers use their own accounts. New this week: a Your month calendar, a You're set for today panel, a period heads-up, and launch checks including a rollback drill.
       </p>
-      <img src="images/cyclesync-card-build3.png" alt="CycleSync recommendation card from the Build 3 app: Adjust, easy 3 miles instead of a 5-mile tempo run, with response buttons" style="display: block; width: 100%; max-width: 360px; height: auto; border: 1px solid var(--border); border-radius: 8px;" />
+      <p><strong>Video:</strong> CycleSync 2-minute demo</p>
+      <iframe src="https://www.youtube-nocookie.com/embed/niwjvgEZllg" title="CycleSync 2-minute demo" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen style="display: block; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: 8px;"></iframe>
+      <p class="meta" style="margin-top: 8px;">Can't see the video? <a href="https://youtu.be/niwjvgEZllg">Watch the CycleSync 2-minute demo on YouTube</a>.</p>
+      <p><strong>Demo:</strong> The demo profile with sample data: a recommendation card and the Your month calendar.</p>
+      <img src="images/slide-2-card.png" alt="CycleSync recommendation card for the demo profile with sample data: Swap, an easy 20-minute walk instead of today's HIIT class, written by AI with safety rules checked first" style="display: block; width: 100%; max-width: 480px; height: auto; border: 1px solid var(--border); border-radius: 8px;" />
+      <img src="images/slide-4-your-month.png" alt="Your month calendar for the demo profile with sample data: days colored Followed, Changed or Rested, with a period marker and a key above the calendar" style="display: block; width: 100%; max-width: 480px; height: auto; margin-top: 12px; border: 1px solid var(--border); border-radius: 8px;" />
       <p class="meta" style="margin-top: 8px;">Earlier: <a href="assets/cyclesync-build1-demo.mp4">screen recording of the Build 1 Shortcut prototype</a>.</p>
       <p class="meta">Try the Build 1 Shortcut on your iPhone: <a href="https://www.icloud.com/shortcuts/f85a59d313df4b9d9ca19a87a014dd6d">https://www.icloud.com/shortcuts/f85a59d313df4b9d9ca19a87a014dd6d</a></p>
     </section>
@@ -188,7 +192,7 @@
     <!-- LIVING PRD (Updated every week!) -->
     <section id="prd">
       <h2>Living PRD (Product Requirements Document)</h2>
-      <p class="meta">Updated every week as we test with real users and learn what works. Sections 1–4 are PRD v2 (Build 2). Section 5 is PRD v3 (Build 3). Section 6 is PRD v4 (Build 4).</p>
+      <p class="meta">Updated every week as we test with real users and learn what works. Sections 1–4 are PRD v2 (Build 2). Section 5 is PRD v3 (Build 3). Section 6 is PRD v4 (Build 4). Section 7 is PRD v5 (Build 5).</p>
 
       <h3>1. Target User & The Job to Be Done</h3>
       <p><strong>Who is this for?</strong> A woman in her 20s or 30s who works out 3–5 times a week, tracks her cycle, and plans her workouts ahead. First users: me, plus a few friends who match this profile.</p>
@@ -229,7 +233,7 @@
         <div class="stat-box">
           <div class="stat-label">Cumulative Build Spend</div>
           <div class="stat-value">$0.05 used</div>
-          <div class="meta">$5 OpenRouter credits bought, $0.05 used so far ($0.02 in Build 2, $0.01 in Build 3, $0.02 in Build 4). Vercel and Supabase are on free plans. Claude Pro already owned.</div>
+          <div class="meta">$5 OpenRouter credits bought, $0.05 used so far ($0.02 in Build 2, $0.01 in Build 3, $0.02 in Build 4, less than $0.01 in Build 5). Vercel and Supabase are on free plans. Claude Pro already owned.</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Est. Cost Per User Run</div>
@@ -369,6 +373,16 @@
         <li><strong>Adapt the class first:</strong> lead with adapting it (the instructor's modifications, an effort cap, breaks), and only swap to a different workout when she said cramps usually affect her or they're strong today.</li>
         <li><strong>Her exact lifting plan:</strong> let strength users enter their moves, sets and weights, so a lighter day adjusts her real session instead of suggesting new moves.</li>
       </ul>
+
+      <h3>7. PRD v5 (Build 5): Launch, Demo & Your Month</h3>
+      <p><strong>Who can use it.</strong> Build 5 and Demo Day need a stranger to finish a check-in with no help, but personal invite links kept strangers out. Now the welcome screen has a Try the demo button. Each visitor gets their own copy of a made-up profile (training for an event, a 28-day cycle, period due in a few days) with 20 sample check-ins from the past four weeks, then does a real check-in with the real AI. There's no shared demo account, so visitors never see each other's check-ins. Every screen says "Demo profile · sample data", and all demo copies are deleted after Demo Day.</p>
+      <p><strong>Limits.</strong> Up to 150 new demo copies a day, and 3 AI check-ins per copy. The overall AI limit went from 300 to 600 a day so a busy Demo Day can't lock out real testers, and if it's ever reached, people get a card from the built-in coach instead of an error. The $2 cap on the AI key still covers everything.</p>
+      <p><strong>Your month.</strong> A calendar of the last four weeks, colored by what she chose (followed, changed, rested), with her period start and the next expected start. Takeaways are calculated in code from her own check-ins, not by the AI. Estimates are hidden whenever the app hides the cycle phase (hormonal contraception, prefer not to say, or a late period). After a check-in, a "You're set for today" panel confirms her choice and links to her month.</p>
+      <p><strong>Smaller changes.</strong> The period prompt says when it's due ("in about 3 days") and has a Not yet button. Each card says who wrote it, the AI or the built-in coach. The science panel and privacy note were rewritten in plain language.</p>
+      <p><strong>Launch checks.</strong> A search of the code, all Git history and the live site found no secret keys. The live AI key has a $2 cap. Build and runtime logs are in Vercel. A rollback drill took the live app back one version in under a minute, then restored it. Details in <a href="https://github.com/building-with-ai-f26/jjs10216-cyclesync/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+      <p><strong>What testing showed.</strong> Someone who had never used CycleSync opened the live link, tapped Try the demo and finished a check-in with no help. They found it intuitive and easy to follow and didn't flag any changes. A real tester's session on her own account found that a rest day she followed showed as a completed workout in her calendar, and she found the calendar key confusing; both were fixed the same day by coloring each day by what she chose and replacing the 12-symbol key with a short key of three colors. On my instructor's Build 2 question, as of Dec 6 testers tapped Do this 15 times, Something else once, and Original plan or Rest not at all, with 9 of 25 check-ins left unanswered. With only one non-Do-this tap there's no pattern yet in which cards people changed. When people answered, they almost always followed the card, so the bigger gap is unanswered check-ins; a line above the buttons now asks them to tap one. Small numbers, and they include some of my own test check-ins.</p>
+      <p><strong>What's next.</strong> The cards still sound a bit templated (they repeat her answers and end with the same kind of goal line), and they rarely mention her cycle; the next AI instruction change would fix both, tested against the same 10 cases. Apple Health (period start and sleep) through a Shortcut, out of scope until now and the first thing I'd add. Real sign-in before any public launch. From Build 4: check consistency by running each case 3 times, treat sore as lighter rather than rest, and adapt classes before swapping.</p>
+      <p><strong>Architecture (Build 5):</strong> [Welcome screen: Try the demo or personal link] → [Check-in web app on Vercel] → [Server: invite check, rate limits, safety rules in code first] → [Claude Haiku 5.5 via OpenRouter] → [Code checks, retry, built-in coach fallback] → [Card + response saved in Supabase] → [Your month, calculated in code]</p>
     </section>
 
     <!-- WEEKLY BUILD LOG (Updated at least twice a week via Git commits) -->
@@ -431,8 +445,10 @@
         <h3>Build 5 · Ship.installer: Launch Ops, Rollback Check & 2-Min Video (Due Dec 7)</h3>
         <ul>
           <li><strong>Dec 5 · Launch checks done:</strong> Searched the repo, all Git history and the live site's code for secret keys: none found (only fake test keys and placeholders). The live app's OpenRouter key has a $2 spending cap. Found where Vercel keeps build logs and runtime logs. Rollback drill: rolled the live site back one version in under a minute ("Rolled back 57s ago"), then promoted the current version again. Details in <a href="https://github.com/building-with-ai-f26/jjs10216-cyclesync/blob/main/SECURITY.md">SECURITY.md</a>.</li>
-          <li><strong>2-Minute Video & Final Polish:</strong> [Link/embed above]</li>
-          <li><strong>Cost & time this week:</strong> $[0.00] · [0] hours</li>
+          <li><strong>What shipped:</strong> a Try the demo path with sample data; the Your month calendar; a You're set for today panel; a period heads-up with Not yet; cards that say who wrote them; plain-language science and privacy text; the 2-minute video (above).</li>
+          <li><strong>Things learned with AI:</strong> a preview deploy isn't production. The demo passed every local test but failed on Vercel's preview because previews don't get the database key; I confirmed it in the logs, merged with a rollback ready, and tested it live. Tests catch my mistakes too: a line I added used a word the research spec bans, and a test flagged it. Real users find what tests miss: a tester's rest day showed as a workout.</li>
+          <li><strong>What broke / changed in PRD:</strong> the preview error above; my own browser remembered an old personal link, so I saw setup instead of the demo until I used a private window; the first calendar was hard to read, so I rebuilt it after my own review and again after tester feedback. PRD v5 is section 7 above.</li>
+          <li><strong>Cost & time this week:</strong> less than $0.01 AI usage · about 7 hours</li>
         </ul>
       </div>
     </section>
